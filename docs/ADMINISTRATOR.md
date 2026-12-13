@@ -13,14 +13,14 @@ Administráciu otvor cez ponuku hore alebo bočný panel. Prepínač **Organizá
 Funkcia je v **Administrácia → Rozšírené nastavenia**. Používa sa pri vedomom začatí nového obdobia, napríklad po skúšaní aplikácie alebo pre nový ročník.
 
 1. Vyplň názov a ročník, **začiatok a koniec prípravy** a dátumy hlavnej časti kurzu. Dátumy sa zadávajú pre každý ročník samostatne.
-2. Rozhodni o voľbe **Zachovať účastníkov a ich prihlásenie – pokračujeme s rovnakou skupinou**. Predvolene nie je zaškrtnutá: staré členstvá a výlučne lokálne účty sa odstránia.
-3. Stlač **Zobraziť presný náhľad spustenia**. Tento krok nič nemaže. Uvidíš presné počty údajov, ktoré sa odstránia, aj zachovaných účtov a obrázkov.
+2. Všetci aktívni organizátori sú chránení. Ak už dočasný organizátor nemá mať prístup, najskôr mu zruš členstvo v sekcii **Účastníci**. Voľbu **Zachovať aj ostatných členov a ich prihlásenie** zapni iba vtedy, keď chcete pokračovať s rovnakou skupinou vrátane neaktívnych členstiev.
+3. Stlač **Zobraziť presný náhľad spustenia**. Tento krok nič nemaže. Skontroluj prezývky zachovaných organizátorov, počty citátov, typov aktivít a výziev aj počty odstraňovaných údajov.
 4. Skontroluj upozornenie. Z aplikácie zmiznú doterajšie aktivity, reakcie, komentáre, fotografie aktivít, udelené odmeny, splnenia výziev, vločky, správy, adresáti, pozvánky a ďalšia história danej prípravy. Ak nezachováš účastníkov, odstránia sa aj ich členstvá a účty používané iba tu.
 5. Označ kontrolné políčko a prepíš **SPUSTIŤ PRÍPRAVU**. Až posledné tlačidlo vykoná spustenie.
 
-Pred vymazaním server vytvorí a overí úplnú zálohu databázy aj médií. Bez nej pokračovanie odmietne. Náhľad platí desať minút; po zmene údajov treba pripraviť nový. Tvoje aktuálne organizátorské prihlásenie a účty používané v inom kurze sa zachovajú. Pri zaškrtnutom zachovaní skupiny ostanú účastníkom aj avatary a prihlásenia.
+Pred vymazaním server vytvorí a overí úplnú zálohu databázy aj médií. Bez nej pokračovanie odmietne. Náhľad platí desať minút. Po zmene údajov vrátane zmeny roly treba pripraviť nový. Všetkým zachovaným členom zostanú prihlásenia, avatary aj odbery upozornení. Aj organizátorom sa vymažú staré aktivity, fotografie z nich a udelené odmeny. Účty používané v inom kurze sa zachovajú.
 
-Zostáva konfigurácia: typy pohybu, pravidlá, šablóny a obrázky ocenení, knižnica citátov. Výzvy sa pripravia ako **koncepty** s novým obdobím. Pred zverejnením ich skontroluj. Pre nové obdobie nemusíš kupovať ani znovu nahrávať vizuály odmien.
+V aplikácii zostanú typy aktivít, pravidlá, šablóny a obrázky ocenení aj knižnica citátov. Výzvy sa pripravia ako **koncepty** s novým obdobím. Pred zverejnením ich skontroluj. Pre nové obdobie nemusíš kupovať ani znovu nahrávať vizuály odmien.
 
 **Dôležité pri budúcom dátume:** potvrdenie odstráni starú históriu ihneď a nastaví zvolené obdobie. Pridávanie nových aktivít bude dostupné až od dátumu začiatku. Tlačidlo neplánuje budúci výmaz na pozadí.
 

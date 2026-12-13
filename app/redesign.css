@@ -1954,6 +1954,35 @@ body:has(.cz-shell) {
   flex-basis: 100%;
 }
 
+/* Keep the short greeting readable above the feed. */
+.squirrel.is-peeking {
+  opacity: 1;
+}
+.squirrel-bubble {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--cz-text-teal);
+  overflow-wrap: anywhere;
+}
+.squirrel-bubble > span {
+  font-size: 11px;
+  margin-top: 4px;
+}
+.squirrel-bubble[role="status"],
+.cz-squirrel-cameo {
+  pointer-events: none;
+}
+.cz-celebration ~ .squirrel {
+  visibility: hidden;
+}
+.cz-squirrel-cameo {
+  position: absolute;
+  left: 7%;
+  top: 48px;
+  max-width: 18%;
+  height: auto;
+}
+
 /* full-screen celebration */
 .cz-celebration {
   position: fixed;

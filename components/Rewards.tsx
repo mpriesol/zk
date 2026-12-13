@@ -1,4 +1,5 @@
 "use client";
+import { formatMinutes } from "../lib/activity-metrics";
 import { useState } from "react";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import type {
@@ -123,7 +124,7 @@ export function RuleCard({
                 return a ? (
                   <li key={id}>
                     {fmt(a.date)} · {a.typeName}
-                    {a.minutes !== null ? ` · ${a.minutes} min` : ""}
+                    {a.minutes !== null ? ` · ${formatMinutes(a.minutes)}` : ""}
                   </li>
                 ) : null;
               })}
@@ -248,10 +249,10 @@ function ChallengeCard({
                   <li key={activity.id}>
                     {fmt(activity.date)} · {activity.typeName}
                     {activity.minutes !== null
-                      ? ` · ${activity.minutes} min`
+                      ? ` · ${formatMinutes(activity.minutes)}`
                       : " · trvanie neuvedené"}
                     {activity.distance !== null
-                      ? ` · ${activity.distance} km`
+                      ? ` · ${activity.distance.toLocaleString("sk-SK")} km`
                       : ""}
                     {activity.note && (
                       <p className="small pre-wrap">{activity.note}</p>

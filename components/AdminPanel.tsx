@@ -670,7 +670,7 @@ export default function AdminPanel({
             <input
               type="number"
               min="0"
-              max="10"
+              max="5"
               value={course.squirrelLimit}
               onChange={(e) =>
                 setCourse({ ...course, squirrelLimit: Number(e.target.value) })

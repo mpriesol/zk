@@ -549,6 +549,12 @@ interface PreparationPreview {
   expiresAt: string;
   confirmation: string;
   counts: Record<string, number>;
+  retained: {
+    organizers: string[];
+    mottos: number;
+    activityTypes: number;
+    challenges: number;
+  };
   preserveParticipants: boolean;
   proposedCourse: Course;
   backupAvailable?: boolean;
@@ -573,6 +579,8 @@ const countLabels: Record<string, string> = {
   audit: "História administrácie",
   membership_requests: "Žiadosti o členstvo",
   subscriptions: "Push odbery",
+  garmin_connections: "Prepojenia s Garmin Connect",
+  garmin_drafts: "Nepotvrdené aktivity z Garminu",
   media: "Fotografie a obrázky účastníkov",
   members: "Členstvá v tomto kurze",
 };
@@ -612,6 +620,7 @@ export default function SeasonAdmin({
     preserveParticipants: false,
   });
   const [preview, setPreview] = useState<PreparationPreview | null>(null);
+  const [startError, setStartError] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [reviewed, setReviewed] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -624,6 +633,7 @@ export default function SeasonAdmin({
   }, [preview]);
   const invalidate = (patch: Partial<typeof draft>) => {
     setDraft({ ...draft, ...patch });
+    setStartError("");
     setPreview(null);
     setConfirmation("");
     setReviewed(false);
@@ -958,6 +968,7 @@ export default function SeasonAdmin({
           onSubmit={async (event) => {
             event.preventDefault();
             setError("");
+            setStartError("");
             setPreview(null);
             setConfirmation("");
             setReviewed(false);
@@ -967,10 +978,14 @@ export default function SeasonAdmin({
                 { ...draft },
                 "Náhľad je pripravený. Súčasné údaje sa nezmenili.",
               );
+              if (!result?.retained?.organizers?.length)
+                throw new Error(
+                  "Server nepotvrdil zachovanie organizátorov. Obnov stránku a skús to znova.",
+                );
               setPreview(result);
               setNow(Date.now());
             } catch (error) {
-              setError(message(error));
+              setStartError(message(error));
             }
           }}
         >
@@ -982,6 +997,7 @@ export default function SeasonAdmin({
                 min={2020}
                 max={2200}
                 required
+                disabled={busy}
                 value={draft.year}
                 onChange={(event) =>
                   invalidate({ year: Number(event.target.value) })
@@ -993,6 +1009,7 @@ export default function SeasonAdmin({
               <input
                 required
                 maxLength={120}
+                disabled={busy}
                 value={draft.name}
                 onChange={(event) => invalidate({ name: event.target.value })}
               />
@@ -1004,6 +1021,7 @@ export default function SeasonAdmin({
               <input
                 type="date"
                 required
+                disabled={busy}
                 value={draft.startDate}
                 onChange={(event) =>
                   invalidate({ startDate: event.target.value })
@@ -1016,6 +1034,7 @@ export default function SeasonAdmin({
                 type="date"
                 required
                 min={draft.startDate}
+                disabled={busy}
                 value={draft.endDate}
                 onChange={(event) =>
                   invalidate({ endDate: event.target.value })
@@ -1029,6 +1048,7 @@ export default function SeasonAdmin({
               <input
                 type="date"
                 required
+                disabled={busy}
                 value={draft.eventStartDate}
                 onChange={(event) =>
                   invalidate({ eventStartDate: event.target.value })
@@ -1041,6 +1061,7 @@ export default function SeasonAdmin({
                 type="date"
                 required
                 min={draft.eventStartDate}
+                disabled={busy}
                 value={draft.eventEndDate}
                 onChange={(event) =>
                   invalidate({ eventEndDate: event.target.value })
@@ -1048,29 +1069,49 @@ export default function SeasonAdmin({
               />
             </label>
           </div>
+          <h4>Ochrana pri novom štarte</h4>
+          <label className="check-field">
+            <input type="checkbox" checked readOnly disabled />
+            Zachovať organizátorov s aktívnym členstvom
+          </label>
+          <label className="check-field">
+            <input type="checkbox" checked readOnly disabled />
+            Zachovať motivačné citáty
+          </label>
+          <label className="check-field">
+            <input type="checkbox" checked readOnly disabled />
+            Zachovať definície aktivít a výziev
+          </label>
+          <p className="small muted">
+            Výzvy sa vrátia medzi koncepty. Ak už dočasný organizátor nemá mať
+            prístup, zruš mu členstvo v sekcii Účastníci ešte pred náhľadom.
+          </p>
           <label className="check-field">
             <input
               type="checkbox"
               checked={draft.preserveParticipants}
+              disabled={busy}
               onChange={(event) =>
                 invalidate({ preserveParticipants: event.target.checked })
               }
             />
-            Zachovať účastníkov a ich prihlásenie – pokračujeme s rovnakou
-            skupinou
+            Zachovať aj ostatných členov a ich prihlásenie
           </label>
           <p className="small muted">
             {draft.preserveParticipants
-              ? "Účastníci zostanú, ich doterajšie zápisy a udelené odmeny sa odstránia."
-              : "Predvolene sa odstránia aj doterajšie členstvá a účty používané iba v tomto kurze."}{" "}
-            Tvoje organizátorské prihlásenie, účty potrebné pre iné kurzy a
-            konfigurácia zostanú zachované.
+              ? "Zostanú všetky členstvá vrátane neaktívnych. Doterajšie zápisy a udelené odmeny sa odstránia."
+              : "Okrem aktívnych organizátorov sa odstránia všetky členstvá v tomto kurze a účty používané iba tu."}
           </p>
           <button className="button secondary" disabled={busy}>
             <Eye size={18} />
             Zobraziť presný náhľad spustenia
           </button>
         </form>
+        {startError && (
+          <p className="error" role="alert">
+            {startError}
+          </p>
+        )}
         {preview && (
           <div className="card stack preparation-impact" aria-live="polite">
             <h4>Náhľad: {preview.proposedCourse.name}</h4>
@@ -1079,6 +1120,16 @@ export default function SeasonAdmin({
               {displayDate(preview.proposedCourse.endDate)}. Hlavná časť kurzu{" "}
               {displayDate(preview.proposedCourse.eventStartDate || "")} –{" "}
               {displayDate(preview.proposedCourse.eventEndDate || "")}.
+            </p>
+            <h4>
+              Zachovaní organizátori ({preview.retained.organizers.length})
+            </h4>
+            <p>{preview.retained.organizers.join(", ")}</p>
+            <p className="small">
+              Zostanú aj motivačné citáty ({preview.retained.mottos}), typy
+              aktivít ({preview.retained.activityTypes}) a výzvy ako koncepty (
+              {preview.retained.challenges}). Zachovajú sa nastavenia, pravidlá
+              a šablóny ocenení.
             </p>
             <h4>Odstránia sa tieto údaje</h4>
             <dl>
@@ -1106,6 +1157,13 @@ export default function SeasonAdmin({
               avatary: {preview.counts.retainedAvatars || 0}.
             </p>
             <p className="error">{preview.warning}</p>
+            {preview.counts.garmin_connections > 0 && (
+              <p className="small">
+                Aplikácia odpojí Garmin aj zachovaným členom. Po štarte si ho
+                každý môže znova pripojiť v časti Ja. Povolenie v Garmin Connect
+                zostane platné, kým ho používateľ nezruší priamo tam.
+              </p>
+            )}
             <p className="small muted">
               Pred zmenou sa musí úspešne dokončiť záloha databázy a obrázkov.
               Ak sa údaje od náhľadu zmenia, server vyžiada nový náhľad.
@@ -1154,7 +1212,7 @@ export default function SeasonAdmin({
                 preview.backupAvailable === false
               }
               onClick={async () => {
-                setError("");
+                setStartError("");
                 try {
                   await onAction(
                     "applyPreparation",
@@ -1165,7 +1223,7 @@ export default function SeasonAdmin({
                   setConfirmation("");
                   setReviewed(false);
                 } catch (error) {
-                  setError(message(error));
+                  setStartError(message(error));
                   setPreview(null);
                   setConfirmation("");
                   setReviewed(false);

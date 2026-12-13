@@ -35,12 +35,13 @@ V načítanom HTML/CSS nebola nájdená výslovná otvorená licencia na ilustr�
 Nespúšťať originálny nekonečne opakovaný GIF v rozhraní. Komponent prepína medzi dvoma statickými snímkami na základe potvrdenej udalosti. Tým sa zachová presné vizuálne vykuknutie spoza stromu a animácia rešpektuje frekvenciu, vypnutie animácií aj reduced motion.
 
 - Pokojový stav: `original-frame-0.png`.
-- Udalosť: prepnúť na `original-frame-1.png` na približne 1500–2500 ms; bublina môže zostať 5–7 s, s možnosťou otvorenia obsahu.
+- Na obrazovkách **Spolu** a **Výzvy** sa po 1,8 s v popredí zobrazí `original-frame-1.png` s bublinou na 2,8 s. Správy a výzvy sa dajú otvoriť. Bežné pozdravy neblokujú dotyk na obsahu pod nimi.
+- Uvítanie, krátky náhodný citát s autorom alebo povzbudenie sa ukážu najviac raz za reláciu a s odstupom aspoň troch kalendárnych dní. Citát vyberá server z platných, aktívnych mott odlišných od denného citátu. Po štyroch dňoch bez vlastného zápisu možno zobraziť jedno povzbudenie až do ďalšieho zápisu. Berie sa do úvahy aj dátum vstupu do kurzu a otužovanie.
 - Bez syntetického pohybu celého stromu. Pôvodná animácia je jednoduchá dvojstavová.
-- Maximum 2 automatické udalosti za reláciu; ID zobrazených udalostí uchovávať podľa kurzu a používateľa, nikdy globálne medzi účtami.
-- Skupinové získanie odmien zobraziť jedným vystúpením.
+- Predvolený limit sú dve vystúpenia za reláciu. Organizátor môže nastaviť 0 až 5. Pamäť udalostí je oddelená podľa kurzu, ročníka a člena.
+- Pri získaní Pravidelnosti alebo splnení výzvy sprievodca raz vykukne priamo na spoločnej karte čerstvých odmien. Neotvára ďalšie upozornenie.
 - Pri formulári a na mobilnej klávesnici úplne skryť komponent.
-- `prefers-reduced-motion` alebo vypnuté animácie: pokojový strom, správa dostupná štandardne v centre oznámení/odmien.
+- Pri `prefers-reduced-motion` alebo osobnom vypnutí sprievodcu sa postavička nezobrazí. Správy a odmeny zostávajú dostupné na svojich obrazovkách.
 - Bublina nesmie brať focus; ovládanie odkazu musí byť dostupné klávesnicou.
 
 ## Písma

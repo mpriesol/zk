@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { readGarminStatus } from "../server/garmin-data.ts";
+import { metricSport, rateFor } from "./activity-metrics.ts";
 import { rows, one, run, uid, type Database } from "./database.ts";
 import type {
   Identity,
@@ -33,7 +35,7 @@ import {
   getColdEntries,
   getPersonalAwards,
   getMottos,
-  dailyMotto,
+  mottosForDay,
   isColdChallenge,
   visibleChallenge,
   parseVisual,
@@ -52,6 +54,7 @@ import {
 } from "../server/media.ts";
 import { basePathFromUrl, APP_BASE_PATH } from "./paths.ts";
 export interface ServerConfig extends PreparationHooks {
+  garminEnabled?: boolean;
   courseId?: string;
   bootstrapAdminEmail?: string;
   now?: () => Date;
@@ -398,7 +401,11 @@ async function authenticate(
   await seedCommunity(db, course, now);
   return { me: member(r, true), course, today, now };
 }
-async function getActivities(db: Database, cid: string): Promise<Activity[]> {
+async function getActivities(
+  db: Database,
+  cid: string,
+  viewerId?: string,
+): Promise<Activity[]> {
   const data = await rows(
     db,
     `SELECT a.*,t.name type_name,t.group_name,m.nickname FROM activities a JOIN activity_types t ON t.id=a.type_id JOIN members m ON m.id=a.member_id WHERE a.course_id=? AND t.hidden=0 AND t.id<>t.course_id||'-cold' AND COALESCE(t.challenge_id,'')<>t.course_id||'-cold' AND m.active=1 ORDER BY a.date DESC,a.created_at DESC`,
@@ -412,6 +419,15 @@ async function getActivities(db: Database, cid: string): Promise<Activity[]> {
     date: a.date,
     minutes: a.minutes,
     distance: a.distance,
+    ...(a.garmin_source
+      ? { fromGarmin: true, garminSource: a.garmin_source }
+      : {}),
+    elevationGain: a.elevation_gain,
+    paceSeconds: a.pace_seconds,
+    speedKmh: a.speed_kmh,
+    ...(a.member_id === viewerId
+      ? { averageHeartRate: a.average_heart_rate }
+      : {}),
     note: a.note,
     createdAt: a.created_at,
     updatedAt: a.updated_at,
@@ -706,7 +722,7 @@ export async function handleRequest(
     if (path === "/api/state" && request.method === "GET") {
       const [activities, types, members, rules, challengeRows, messageRows] =
         await Promise.all([
-          getActivities(db, cid),
+          getActivities(db, cid, me.id),
           rows(
             db,
             "SELECT * FROM activity_types WHERE course_id=? AND hidden=0 AND id<>course_id||'-cold' AND COALESCE(challenge_id,'')<>course_id||'-cold'",
@@ -851,10 +867,10 @@ export async function handleRequest(
             status: "sent",
           };
         });
-      const [cold, personal, motto, stateMembers] = await Promise.all([
+      const [cold, personal, mottos, stateMembers] = await Promise.all([
         getColdState(db, course, me, today),
         getPersonalAwards(db, cid, false, basePath),
-        dailyMotto(db, course, today),
+        mottosForDay(db, course, today),
         Promise.all(
           members.map(async (r) => ({
             ...member(r),
@@ -877,9 +893,12 @@ export async function handleRequest(
         course,
         me,
         members: stateMembers,
+        ...(cfg.garminEnabled
+          ? { garmin: await readGarminStatus(db, cid, me.id) }
+          : {}),
         cold,
         ...personal,
-        motto,
+        ...mottos,
         ...(me.role === "admin"
           ? {
               pendingAccounts: Number(
@@ -972,6 +991,9 @@ export async function handleRequest(
           updatedAt: a.updated_at,
           group: a.group_name,
           typeName: a.type_name,
+          ...(a.garmin_source
+            ? { fromGarmin: true, garminSource: a.garmin_source }
+            : {}),
           nickname: a.nickname,
           photos: await listActivityMedia(db, cid, a.id, basePath),
         })),
@@ -1071,6 +1093,7 @@ export async function handleRequest(
             "Minúty",
             "Km",
             "Poznámka",
+            "Zdroj",
           ];
           records = list.map((a) => [
             a.id,
@@ -1080,6 +1103,7 @@ export async function handleRequest(
             a.minutes,
             a.distance,
             a.note,
+            a.garmin_source ?? "",
           ]);
           break;
         }
@@ -1389,7 +1413,55 @@ export async function handleRequest(
         const minutes = numeric(b.minutes, 1440),
           distance = numeric(b.distance, 1000, true),
           note = str(b.note),
-          key = required(b.idempotencyKey, 100);
+          requestKey = required(b.idempotencyKey, 100);
+        if (requestKey.startsWith("garmin/"))
+          fail(400, "Neplatný identifikátor zápisu.");
+        const draftId = z.string().uuid().optional().parse(b.garminDraftId);
+        if (draftId && (old || !cfg.garminEnabled))
+          fail(400, "Návrh sa nedá použiť.");
+        const key = draftId ? "garmin/" + draftId : requestKey;
+        // Old clients can still edit a note without erasing the new measurements.
+        const elevationGain = numeric(
+          b.elevationGain === undefined ? old?.elevation_gain : b.elevationGain,
+          100000,
+          true,
+        );
+        const averageHeartRate =
+          z
+            .number()
+            .int()
+            .min(1)
+            .max(300)
+            .nullish()
+            .parse(
+              b.averageHeartRate === undefined
+                ? old?.average_heart_rate
+                : b.averageHeartRate,
+            ) ?? null;
+        const rate = rateFor(metricSport(t.id, t.name));
+        const sameType = old?.type_id === t.id;
+        const pace = z
+          .number()
+          .int()
+          .min(1)
+          .max(86400)
+          .nullish()
+          .parse(
+            b.paceSeconds === undefined && sameType
+              ? old?.pace_seconds
+              : b.paceSeconds,
+          );
+        const speed = numeric(
+          b.speedKmh === undefined && sameType ? old?.speed_kmh : b.speedKmh,
+          1000,
+        );
+        // Times and distances always take precedence over a stale manual rate.
+        const calculated = minutes !== null && !!distance;
+        const paceSeconds =
+          !calculated && (rate === "pace" || rate === "swimPace")
+            ? (pace ?? null)
+            : null;
+        const speedKmh = !calculated && rate === "speed" ? speed : null;
         const prior =
           old ||
           (await one(
@@ -1399,6 +1471,24 @@ export async function handleRequest(
             me.id,
             key,
           ));
+        if (draftId) {
+          if (prior) {
+            result.id = prior.id;
+            await recalculate(db, course, me.id, today, now);
+            break;
+          }
+          if (
+            !(await one(
+              db,
+              `SELECT d.id FROM garmin_drafts d JOIN garmin_connections c ON c.member_id=d.member_id
+             WHERE d.id=? AND d.member_id=? AND c.course_id=? AND d.summary IS NOT NULL`,
+              draftId,
+              me.id,
+              cid,
+            ))
+          )
+            fail(409, "Tento návrh už nie je dostupný. Obnov zoznam aktivít.");
+        }
         const activityId = prior?.id || uid();
         const mediaStatements =
           b.photoIds !== undefined
@@ -1413,12 +1503,26 @@ export async function handleRequest(
         const activityStatement = old
           ? db
               .prepare(
-                "UPDATE activities SET type_id=?,date=?,minutes=?,distance=?,note=?,updated_at=? WHERE id=? AND course_id=? AND member_id=?",
+                "UPDATE activities SET type_id=?,date=?,minutes=?,distance=?,elevation_gain=?,average_heart_rate=?,pace_seconds=?,speed_kmh=?,note=?,updated_at=? WHERE id=? AND course_id=? AND member_id=?",
               )
-              .bind(t.id, d, minutes, distance, note, now, old.id, cid, me.id)
+              .bind(
+                t.id,
+                d,
+                minutes,
+                distance,
+                elevationGain,
+                averageHeartRate,
+                paceSeconds,
+                speedKmh,
+                note,
+                now,
+                old.id,
+                cid,
+                me.id,
+              )
           : db
               .prepare(
-                "INSERT OR IGNORE INTO activities(id,course_id,member_id,type_id,date,minutes,distance,note,created_at,updated_at,idempotency_key) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR IGNORE INTO activities(id,course_id,member_id,type_id,date,minutes,distance,elevation_gain,average_heart_rate,pace_seconds,speed_kmh,note,created_at,updated_at,idempotency_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
               )
               .bind(
                 activityId,
@@ -1428,12 +1532,35 @@ export async function handleRequest(
                 d,
                 minutes,
                 distance,
+                elevationGain,
+                averageHeartRate,
+                paceSeconds,
+                speedKmh,
                 note,
                 now,
                 now,
                 key,
               );
-        await db.batch([activityStatement, ...mediaStatements]);
+        await db.batch([
+          activityStatement,
+          ...mediaStatements,
+          ...(draftId
+            ? [
+                db
+                  .prepare(
+                    `UPDATE activities SET (garmin_source, garmin_hash)=(
+                   SELECT json_extract(summary, '$.garminSource'), source_hash FROM garmin_drafts WHERE id=? AND member_id=?)
+                   WHERE id=? AND member_id=? AND course_id=?`,
+                  )
+                  .bind(draftId, me.id, activityId, me.id, cid),
+                db
+                  .prepare(
+                    "UPDATE garmin_drafts SET summary=NULL WHERE id=? AND member_id=?",
+                  )
+                  .bind(draftId, me.id),
+              ]
+            : []),
+        ]);
         result.id = activityId;
         await recalculate(db, course, me.id, today, now);
         break;

@@ -1,0 +1,40 @@
+.cz-garmin {
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--cz-ink);
+  line-height: 1.5;
+}
+.cz-garmin summary span {
+  float: right;
+  font-size: 13px;
+  font-weight: 400;
+}
+.cz-garmin label {
+  display: block;
+  margin: 12px 0;
+}
+.cz-garmin input {
+  vertical-align: middle;
+  width: 18px;
+  height: 18px;
+}
+.cz-garmin .garmin-draft {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
+  border-top: 1px solid var(--cz-line-soft);
+}
+.cz-garmin button:not(.button) {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 10px;
+  min-height: 44px;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+}
+.cz-garmin button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

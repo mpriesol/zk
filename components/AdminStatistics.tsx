@@ -244,6 +244,9 @@ export default function AdminStatistics({
         {report && (
           <>
             <p>
+              {report.includesGarmin && (
+                <small>Prehľad zahŕňa aj údaje zo zariadení Garmin. </small>
+              )}
               <strong>{format(report.totals.activities)}</strong> zápisov pohybu
               · <strong>{format(report.totals.activeMembers)}</strong>{" "}
               účastníkov s pohybom z {format(report.totals.members)} členov

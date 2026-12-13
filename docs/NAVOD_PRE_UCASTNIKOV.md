@@ -26,6 +26,8 @@ Pod aktivitou stlač **Podporiť** alebo **Komentovať**. Vidíš, kto už podpo
 
 Vyber typ, deň (**Dnes**, **Včera** alebo **Iný deň**) a trvanie: nový zápis má predvolených **30 min**, zmeň ho podľa skutočnosti, napríklad **90 min** alebo **1,5 hod**. Prepínač **min / hod** mení len jednotku, napísané číslo ostane. Pridať môžeš vzdialenosť, poznámku a najviac päť fotografií (JPEG, PNG, WebP do 10 MB). Stlač **Uložiť**. Svoj zápis upravíš alebo zmažeš cez tri bodky na jeho karte.
 
+Čas môžeš zadať aj s presnosťou na sekundy, napríklad **44:30** alebo **1:15:30**. Pri behu na 8 km za 44 minút uvidíš tempo **5:30 min/km**. V časti **Ďalšie údaje** môžeš tempo alebo rýchlosť zmeniť. Ak sú zadané kilometre, appka dopočíta trvanie. Pri turistike sem môžeš doplniť aj nastúpané metre. Priemerný tep uvidíš iba ty. Klepnutím na šípku pri údajoch na karte rozbalíš podrobnosti.
+
 ## 4. Prehľad skupiny
 
 ![Prehľad](../public/navod/4-prehlad.webp)
@@ -59,3 +61,7 @@ Zvonček hore otvorí správy organizátorov; dôležitá správa je aj ako pruh
 ---
 
 **Keď sa niečo nepodarí:** prečítaj hlášku pri formulári; pri neúspešnej fotografii môžeš nahratie zopakovať alebo zvoliť **Uložiť bez neúspešných fotografií**. Ak zabudneš heslo, ozvi sa organizátorovi. Svoje heslo mu neposielaj.
+
+## Záznamy z hodiniek
+
+Ak organizátor zapol prepojenie, v **Ja → Garmin Connect** môžeš po súhlase pripojiť svoj účet. Po synchronizácii hodiniek tam pribudnú nové tréningy. Vyber **Skontrolovať**, uprav údaje a potvrď cez **Uložiť**. Zápis sa tým zverejní v kurze aj s označením zdroja a prípadným modelom hodiniek. Priemerný tep vidíš v appke len ty. Trasa sa neukladá. Ak si tréning už zapísal ručne, môžeš návrh vynechať. Odpojením vymažeš čakajúce návrhy. Potvrdené aktivity môžeš odstrániť zo svojho denníka.

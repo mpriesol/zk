@@ -1,0 +1,47 @@
+# Garmin Connect v Cestou Zimy
+
+Aplikácia funguje aj bez Garminu. Keď sú tri premenné prázdne, tlačidlo sa nezobrazuje a trasy Garmin API sú vypnuté. Na aktiváciu pre viac účastníkov použi **Garmin Connect Developer Program → Business → Starter → Activity API**. Každý účastník si sám dobrovoľne prepojí svoj účet cez OAuth 2.0 s PKCE.
+
+## Registrácia a aktivácia
+
+1. Najprv dokonči presun na [priprava.zimnykurz.sk](https://priprava.zimnykurz.sk/) a skontroluj HTTPS. V [Garmin Connect Developer Program](https://developer.garmin.com/gc-developer-program/overview/) požiadaj o Starter pre organizátora kurzu. Osobný kľúč pre jedného športovca sem nepatrí. Verejná stránka uvádza obmedzenú kapacitu, doručovanie cez Push a absenciu histórie. Presnú kapacitu a povolené použitie potvrď vo svojom účte.
+2. Pri vytvorení aplikácie vyžiadaj iba export aktivít. Popíš dobrovoľný import, potvrdenie účastníkom, zdieľanie s uzavretým kurzom a použitie v odmenách a štatistikách. Pred spustením s účastníkmi over tieto použitia, pravidlá zobrazovania pôvodu dát a zverejni informácie o spracúvaní údajov vrátane tepu, záloh, výmazu a kontaktu na organizátora.
+3. Ako návratovú adresu OAuth zadaj presne `https://priprava.zimnykurz.sk/api/garmin/callback`. Pri inej adrese aplikácie sa URL skladá z aktuálneho `APP_URL` a `/api/garmin/callback`. Adresy s presmerovaním nepoužívaj.
+4. Na serveri vygeneruj jednorazovo vlastné náhodné tajomstvo pre doručovanie cez `openssl rand -hex 32`. Vlož ho spolu s klientskymi údajmi z portálu do existujúceho súboru `/opt/cestou-zimy/zk.env`. Každý riadok má byť v súbore len raz, bez úvodzoviek. Ukážkové zástupné hodnoty nahraď.
+
+```dotenv
+GARMIN_CLIENT_ID=<identifikátor aplikácie>
+GARMIN_CLIENT_SECRET=<tajomstvo aplikácie>
+GARMIN_PUSH_SECRET=<64 náhodných hexadecimálnych znakov>
+```
+
+5. Na serveri s nasadenou touto verziou načítaj nové nastavenia. Over, že používaš obraz zostavený s aktuálnym APP_URL.
+
+```sh
+cd /opt/cestou-zimy
+chmod 600 zk.env
+unset APP_URL
+docker compose --env-file zk.env -p cestou-zimy up -d --no-deps --force-recreate --no-build --wait zk-app
+```
+
+6. V [Garmin API Tools](https://apis.garmin.com/tools/endpoints) nastav doručovanie **Push** pre **Activities** (súhrny), **Deregistrations** a **User Permissions Change**. Zapni všetky tri. Môžu používať tú istú URL adresu `https://priprava.zimnykurz.sk/api/garmin/push/<GARMIN_PUSH_SECRET>`. Zástupný text aj so zátvorkami nahraď iba tretím tajomstvom. Bez koncovej lomky. Nepoužívaj klientsky secret v URL. Nezapínaj Ping/Pull, vzorky, mapy alebo FIT súbory.
+7. V appke otvor **Ja → Garmin Connect**, potvrď súhlas, stlač **Prepojiť s Garminom** a povoľ aktivity. Po prvom prenose spusti v portáli partnerské overenie podľa pridelených oprávnení. Bez reálnych klientskych údajov sa tento krok lokálne nedá overiť.
+
+## Kontrola pred pozvaním skupiny
+
+- Vytvor nový tréning počas obdobia prípravy a synchronizuj hodinky. Po návrate do appky otvor Ja, prípadne obnov stránku. V sekcii Garmin Connect uvidíš návrh. Súkromný návrh sám nezíska odmenu a nezobrazí sa inému členovi. Naraz sa načítava najviac 50 najnovších čakajúcich návrhov.
+- Vyskúšaj **Skontrolovať**, oprav druh aktivity a prípadne odstráň tep. Až **Uložiť** sprístupní zápis skupine. Ak už máš podobný manuálny zápis, uvidíš upozornenie. Zvoľ **Vynechať**, ak by to bol duplikát. Aplikácia nespája existujúce zápisy automaticky.
+- Pri importe sa prednostne použije čas časovača, inak trvanie zo súhrnu. Dátum určuje časové pásmo kurzu. Podporované sú tréningy do 24 hodín, mimo obdobia prípravy ani do budúcnosti sa návrh nevytvorí. Pri kombinovanom tréningu sa ignorujú podriadené časti s parentSummaryId. Neznámy šport vyžaduje výber. Chýbajúce hodnoty zostávajú prázdne.
+- Opakované doručenie toho istého tréningu skontroluj v portáli. Zostane najviac jeden návrh a po potvrdení jeden zápis. Zdieľaný záznam má uvedený zdroj Garmin, pri rozpoznanom modeli aj názov zariadenia. Priemerný tep v rozhraní dostane iba autor, do súhrnov a exportov sa neposiela. GPS, sériové čísla a jednotlivé vzorky sa neukladajú.
+- Over odpojenie v appke aj v Garmin Connect. Pri odpojení z appky sa lokálne odstránia tokeny a všetky návrhy. Appka skúsi zrušiť aj registráciu u Garminu. Ak sa to nepodarí, odstráň prístup v Garmin Connect v časti Pripojené aplikácie. Potvrdené zápisy zostávajú, kým ich autor alebo organizátor neodstráni. Zrušenie členstva a nový ročník odstránia lokálne prepojenia aj návrhy. Oprávnenie v Garmin Connect sa vtedy ruší priamo u Garminu.
+- Neprenášaj klientsky secret, tokeny ani celú Push URL do Gitu, ticketov, chatu alebo verejných logov. Skontroluj aj prípadnú ďalšiu proxy. Push URL obsahuje tajomstvo. Pri jeho úniku ho vymeň na oboch stranách. Caddy pre novú doménu vynecháva prístupové záznamy cesty /api/garmin/. Chráň aj SQLite a zálohy. Tokeny sú šifrované pomocou Better Auth. Potvrdené údaje a návrhy sú v SQLite čitateľné správcom servera.
+- Na vypnutie integrácie najprv odpoj používateľov a zruš doručovanie na portáli. Odstránenie troch premenných a opätovné načítanie kontajnera iba vypne API. Samo osebe neodstráni uložené prepojenia.
+
+## Zdroje a overenie
+
+- [Activity API](https://developer.garmin.com/gc-developer-program/enterprise/activity-api/)
+- [Garmin OAuth 2.0 PKCE](https://developerportal.garmin.com/sites/default/files/OAuth2PKCE_1.pdf)
+- [Pravidlá uvádzania zdroja Garmin](https://developer.garmin.com/brand-guidelines/api-brand-guidelines/)
+- [Nezávislý opis Starter prístupu a registrácie](https://mtl.dev/blog/garmin-connect-developer-program-in-one-afternoon)
+
+Lokálne testy používajú skutočné prihlasovanie ZK a izolovanú SQLite. Volania na Garmin nahrádza simulovaný poskytovateľ. Vlastné nastavenia v portáli, skutočné tvary doručených správ, súhlas a doručenie zo zariadenia treba overiť pred sprístupnením skupine.

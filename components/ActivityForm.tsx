@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { newRequestId } from "./request-id";
-import type { Activity, AppState } from "../lib/types";
+import type { Activity, ActivityPrefill, AppState } from "../lib/types";
 import { Modal, SportIcon, add, type Action } from "./ui";
 import ColdPanel from "./ColdPanel";
 import MediaPicker, {
@@ -14,37 +14,72 @@ import {
   parseDuration,
   type DurationUnit,
 } from "../lib/duration";
+import {
+  calculateRate,
+  durationClock,
+  formatRate,
+  metricSport,
+  minutesFromRate,
+  parseRate,
+  rateFor,
+  rateUnit,
+} from "../lib/activity-metrics";
+import "./activity-metrics.css";
+
+function timeInput(minutes: number | null) {
+  return minutes !== null && !Number.isInteger(minutes)
+    ? durationClock(minutes)
+    : displayDuration(minutes, "min");
+}
+
 export default function ActivityForm({
   state,
   activity,
+  prefill,
   onAction,
   onClose,
 }: {
   state: AppState;
   activity?: Activity;
+  prefill?: ActivityPrefill;
   onAction: Action;
   onClose: () => void;
 }) {
   const [key] = useState(() => newRequestId());
+  const initial = activity ?? prefill;
+  const fromGarmin = !!(activity?.fromGarmin || prefill?.garminDraftId);
   const [typeId, setTypeId] = useState(
-    activity?.typeId ||
-      state.types.find((t) => t.active && !t.hidden && t.group !== "task")
-        ?.id ||
-      "",
+    initial
+      ? (initial.typeId ?? "")
+      : (state.types.find((t) => t.active && !t.hidden && t.group !== "task")
+          ?.id ?? ""),
   );
   const [date, setDate] = useState(
-    activity?.date ||
+    initial?.date ??
       (state.today < state.course.endDate ? state.today : state.course.endDate),
   );
-  // New entries start at 30 minutes; editing keeps the stored value.
-  const [duration, setDuration] = useState(
-    activity ? displayDuration(activity.minutes ?? null, "min") : "30",
-  );
+  // Imported and edited entries never inherit the manual 30-minute suggestion.
+  const initialMinutes = initial ? (initial.minutes ?? null) : 30;
+  const [duration, setDuration] = useState(() => timeInput(initialMinutes));
   const [unit, setUnit] = useState<DurationUnit>("min");
-  const [canonicalMinutes, setCanonicalMinutes] = useState<number | null>(
-    activity ? (activity.minutes ?? null) : 30,
-  );
+  const [canonicalMinutes, setCanonicalMinutes] = useState(initialMinutes);
   const [durationError, setDurationError] = useState("");
+  const [elevation, setElevation] = useState(
+    initial?.elevationGain?.toString() ?? "",
+  );
+  const [heart, setHeart] = useState(
+    initial?.averageHeartRate == null
+      ? ""
+      : String(Math.round(initial.averageHeartRate)),
+  );
+  const [manualRate, setManualRate] = useState<string | null>(() =>
+    activity?.paceSeconds
+      ? formatRate("pace", activity.paceSeconds)
+      : activity?.speedKmh
+        ? String(activity.speedKmh).replace(".", ",")
+        : null,
+  );
+  const [rateError, setRateError] = useState("");
   const [photos, setPhotos] = useState<MediaSelection[]>(() =>
     (activity?.photos || []).map(existingMediaSelection),
   );
@@ -57,9 +92,7 @@ export default function ActivityForm({
     },
     [],
   );
-  const [distance, setDistance] = useState(
-    activity?.distance?.toString() || "",
-  );
+  const [distance, setDistance] = useState(initial?.distance?.toString() ?? "");
   const [note, setNote] = useState(activity?.note || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -73,8 +106,12 @@ export default function ActivityForm({
   async function save(e?: React.FormEvent, omitFailed = false) {
     e?.preventDefault();
     if (busy) return;
-    if (durationError) {
-      setError(durationError);
+    if (!selectedType) {
+      setError("Vyber druh aktivity.");
+      return;
+    }
+    if (durationError || rateError) {
+      setError(durationError || rateError);
       return;
     }
     setBusy(true);
@@ -117,10 +154,21 @@ export default function ActivityForm({
       await onAction("saveActivity", {
         id: activity?.id,
         idempotencyKey: key,
+        garminDraftId: prefill?.garminDraftId,
         typeId,
         date,
         minutes: canonicalMinutes,
-        distance: distance === "" ? null : Number(distance.replace(",", ".")),
+        distance: km,
+        elevationGain: elevation === "" ? null : Number(elevation),
+        averageHeartRate: heart === "" ? null : Number(heart),
+        paceSeconds:
+          rate && rate !== "speed" && !calculatedRate && manualRate
+            ? parseRate(rate, manualRate)
+            : null,
+        speedKmh:
+          rate === "speed" && !calculatedRate && manualRate
+            ? parseRate(rate, manualRate)
+            : null,
         note,
         photoIds: uploaded.map((photo) => photo.media!.id),
       });
@@ -153,16 +201,49 @@ export default function ActivityForm({
     () => !chips.some((c) => c.date === date),
   );
   const showDistance = selectedType?.group !== "exercise" || distance !== "";
-  /** The typed number stays; only its unit changes (3 min → 3 hod). */
-  function changeUnit(next: DurationUnit) {
-    if (next === unit) return;
+  const km = distance === "" ? null : Number(distance.replace(",", "."));
+  const rate = selectedType
+    ? rateFor(metricSport(typeId, selectedType.name))
+    : null;
+  const calculatedRate =
+    rate && !durationError ? calculateRate(rate, canonicalMinutes, km) : null;
+  const rateText =
+    manualRate ??
+    (rate && calculatedRate ? formatRate(rate, calculatedRate) : "");
+  function clearRate() {
+    setManualRate(null);
+    setRateError("");
+  }
+  /** Changing time selects automatic pace. Changing pace selects automatic time. */
+  function changeDuration(value: string, next: DurationUnit) {
+    setDuration(value);
     setUnit(next);
+    if (km) clearRate();
     try {
-      setCanonicalMinutes(parseDuration(duration, next));
+      setCanonicalMinutes(parseDuration(value, next));
       setDurationError("");
     } catch (error) {
       setDurationError(
         error instanceof Error ? error.message : "Skontroluj trvanie.",
+      );
+    }
+  }
+  function changeRate(value: string, distanceKm: number | null) {
+    if (!rate) return;
+    setManualRate(value);
+    try {
+      const parsed = parseRate(rate, value);
+      if (parsed && distanceKm && distanceKm > 0) {
+        const minutes = minutesFromRate(rate, parsed, distanceKm);
+        setUnit("min");
+        setDuration(timeInput(minutes));
+        setCanonicalMinutes(minutes);
+        setDurationError("");
+      }
+      setRateError("");
+    } catch (error) {
+      setRateError(
+        error instanceof Error ? error.message : "Skontroluj údaje.",
       );
     }
   }
@@ -173,6 +254,12 @@ export default function ActivityForm({
       sheet
     >
       <form onSubmit={save} className="cz-entry">
+        {fromGarmin && (
+          <small className="cz-hint">
+            Zdroj údajov · {initial?.garminSource ?? "Garmin"}
+            {!selectedType && ". Vyber druh aktivity."}
+          </small>
+        )}
         <fieldset className="cz-entry-block" disabled={busy}>
           <legend>Čo</legend>
           <div className="cz-type-grid">
@@ -181,7 +268,10 @@ export default function ActivityForm({
                 type="button"
                 key={t.id}
                 aria-pressed={t.id === typeId}
-                onClick={() => setTypeId(t.id)}
+                onClick={() => {
+                  if (t.id !== typeId) clearRate();
+                  setTypeId(t.id);
+                }}
               >
                 <span className={`cz-type g-${t.group}`} aria-hidden="true">
                   <SportIcon group={t.group} typeName={t.name} size={22} />
@@ -232,32 +322,24 @@ export default function ActivityForm({
         <div className={`cz-entry-numbers ${showDistance ? "" : "single"}`}>
           <div className="field">
             <label htmlFor="activity-duration">Trvanie</label>
-            <div className="cz-duration">
+            <div
+              className={
+                duration.includes(":") ? "cz-duration clock" : "cz-duration"
+              }
+            >
               <input
                 id="activity-duration"
                 type="text"
-                inputMode="decimal"
                 placeholder={unit === "min" ? "45" : "1,5"}
                 value={duration}
                 disabled={busy}
                 aria-invalid={!!durationError}
                 aria-describedby="duration-hint"
-                onChange={(e) => {
-                  setDuration(e.target.value);
-                  try {
-                    setCanonicalMinutes(parseDuration(e.target.value, unit));
-                    setDurationError("");
-                  } catch (error) {
-                    setDurationError(
-                      error instanceof Error
-                        ? error.message
-                        : "Skontroluj trvanie.",
-                    );
-                  }
-                }}
+                onChange={(e) => changeDuration(e.target.value, unit)}
               />
               <div
                 className="cz-segmented"
+                hidden={duration.includes(":")}
                 role="group"
                 aria-label="Jednotka trvania"
               >
@@ -265,7 +347,7 @@ export default function ActivityForm({
                   type="button"
                   aria-pressed={unit === "min"}
                   disabled={busy}
-                  onClick={() => changeUnit("min")}
+                  onClick={() => changeDuration(duration, "min")}
                 >
                   min
                 </button>
@@ -273,7 +355,7 @@ export default function ActivityForm({
                   type="button"
                   aria-pressed={unit === "hour"}
                   disabled={busy}
-                  onClick={() => changeUnit("hour")}
+                  onClick={() => changeDuration(duration, "hour")}
                 >
                   hod
                 </button>
@@ -282,11 +364,16 @@ export default function ActivityForm({
             <small id="duration-hint" className="cz-hint">
               {durationError
                 ? durationError
-                : canonicalMinutes !== null && unit === "hour"
-                  ? `= ${canonicalMinutes} minút`
-                  : !activity && canonicalMinutes === 30 && unit === "min"
-                    ? "predvolených 30 minút, zmeň podľa skutočnosti"
-                    : "nepovinné, v minútach alebo hodinách"}
+                : duration.includes(":")
+                  ? "min:sek alebo hod:min:sek"
+                  : canonicalMinutes !== null && unit === "hour"
+                    ? `= ${canonicalMinutes.toLocaleString("sk-SK")} minút`
+                    : !initial &&
+                        canonicalMinutes === 30 &&
+                        !(manualRate && km) &&
+                        unit === "min"
+                      ? "Predvolených 30 minút uprav podľa aktivity."
+                      : "alebo čas ako 1:15:30"}
             </small>
           </div>
           {showDistance && (
@@ -298,11 +385,16 @@ export default function ActivityForm({
                   disabled={busy}
                   min="0"
                   max="1000"
-                  step="0.1"
+                  step="any"
                   inputMode="decimal"
                   placeholder="nepovinné"
                   value={distance}
-                  onChange={(e) => setDistance(e.target.value)}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setDistance(value);
+                    if (manualRate != null)
+                      changeRate(manualRate, Number(value));
+                  }}
                 />
                 <span aria-hidden="true">km</span>
               </span>
@@ -315,6 +407,83 @@ export default function ActivityForm({
             podmienky odmien.
           </p>
         )}
+        <details className="cz-measurements" open={prefill ? true : undefined}>
+          <summary>
+            Ďalšie údaje
+            {rate && calculatedRate && !rateError && (
+              <strong>
+                {formatRate(rate, calculatedRate)} {rateUnit(rate)}
+              </strong>
+            )}
+          </summary>
+          <div className="cz-entry-numbers">
+            {rate && (
+              <label className="field">
+                {rate === "speed" ? "Priemerná rýchlosť" : "Tempo"}
+                <span className="cz-unit-input rate">
+                  <input
+                    type="text"
+                    inputMode={rate === "speed" ? "decimal" : "text"}
+                    disabled={busy}
+                    value={rateText}
+                    aria-label={
+                      rate === "speed"
+                        ? "Priemerná rýchlosť v km/h"
+                        : "Tempo v " + rateUnit(rate)
+                    }
+                    aria-invalid={!!rateError}
+                    placeholder={rate === "speed" ? "20,5" : "5:30"}
+                    onChange={(e) => changeRate(e.target.value, km)}
+                    onBlur={() => {
+                      if (!manualRate?.trim()) clearRate();
+                    }}
+                  />
+                  <span aria-hidden="true">{rateUnit(rate)}</span>
+                </span>
+                <small className="cz-hint">
+                  {rateError || "Ak zadáš aj kilometre, čas sa dopočíta."}
+                </small>
+              </label>
+            )}
+            {((showDistance && rate !== "swimPace") || elevation !== "") && (
+              <label className="field">
+                Nastúpané metre
+                <span className="cz-unit-input">
+                  <input
+                    type="number"
+                    min="0"
+                    max="100000"
+                    step="any"
+                    inputMode="decimal"
+                    value={elevation}
+                    disabled={busy}
+                    placeholder="nepovinné"
+                    onChange={(e) => setElevation(e.target.value)}
+                  />
+                  <span aria-hidden="true">m</span>
+                </span>
+              </label>
+            )}
+            <label className="field">
+              Priemerný tep
+              <span className="cz-unit-input">
+                <input
+                  type="number"
+                  min="1"
+                  max="300"
+                  step="1"
+                  inputMode="numeric"
+                  value={heart}
+                  disabled={busy}
+                  placeholder="nepovinné"
+                  onChange={(e) => setHeart(e.target.value)}
+                />
+                <span aria-hidden="true">bpm</span>
+              </span>
+              <small className="cz-hint">Tep vidíš iba ty.</small>
+            </label>
+          </div>
+        </details>
         <label className="field">
           Poznámka{" "}
           <span className="field-hint">nepovinné · uvidí ju skupina</span>
@@ -328,7 +497,7 @@ export default function ActivityForm({
           />
         </label>
         <MediaPicker items={photos} onChange={setPhotos} disabled={busy} />
-        {!activity && state.cold && (
+        {!initial && state.cold && (
           <ColdPanel state={state} onAction={onAction} variant="row" />
         )}
         <div className="cz-entry-footer">

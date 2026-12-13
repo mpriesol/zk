@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Snowflake, X } from "lucide-react";
 import type { AppState, RewardVisual } from "../lib/types";
 import AwardArt from "./AwardArt";
+import Squirrel from "./Squirrel";
 
 type Celebrated = {
   id: string;
@@ -29,9 +30,9 @@ export default function AwardCelebration({
   blocked: boolean;
   onOpen: () => void;
 }) {
-  const [award, setAward] = useState<(Celebrated & { more: number }) | null>(
-    null,
-  );
+  const [award, setAward] = useState<
+    (Celebrated & { more: number; freshIds: string[] }) | null
+  >(null);
   const memory = useRef<Set<string> | null>(null);
   const identity = `${state.course.id}-${state.me.id}-${state.course.preparationStartedAt || state.course.startDate}`;
   const oldIdentity = useRef(identity);
@@ -93,7 +94,11 @@ export default function AwardCelebration({
     if (fresh.length) {
       // One celebration for everything new at once; older items never follow later.
       for (const item of fresh) memory.current.add(item.id);
-      setAward({ ...fresh[0], more: fresh.length - 1 });
+      setAward({
+        ...fresh[0],
+        more: fresh.length - 1,
+        freshIds: fresh.map((a) => a.id),
+      });
     }
     try {
       localStorage.setItem(
@@ -149,6 +154,12 @@ export default function AwardCelebration({
         </div>
       )}
       <div className="cz-celebration-card">
+        <Squirrel
+          key={award.id}
+          state={state}
+          blocked={reduced}
+          celebrating={award.freshIds}
+        />
         <button
           type="button"
           className="cz-celebration-close"

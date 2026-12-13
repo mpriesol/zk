@@ -11,7 +11,7 @@ const steps = [
   ],
   [
     "Zapíš aktivitu tlačidlom +",
-    "Stredné tlačidlo + v spodnej lište otvorí Nový zápis. Vyber typ, deň (Dnes, Včera alebo Iný deň), trvanie (predvolených 30 min; prepínač min/hod mení len jednotku, číslo ostane) a prípadne vzdialenosť. Môžeš pridať poznámku a najviac päť fotografií. Svoju aktivitu upravíš alebo zmažeš cez tri bodky na jej karte.",
+    "Vyber typ a deň, uprav predvolených 30 min a prípadne doplň kilometre. Čas môžeš zapísať aj ako 1:15:30. V časti Ďalšie údaje upravíš vypočítané tempo alebo rýchlosť a doplníš nastúpané metre aj súkromný priemerný tep. Ak zadáš aj vzdialenosť, zmenou tempa sa prepočíta čas. Pridať môžeš poznámku a najviac päť fotografií. Zápis upravíš alebo zmažeš cez tri bodky na karte.",
   ],
   [
     "Prehľad skupiny",

@@ -1,4 +1,5 @@
 "use client";
+import { formatMinutes } from "../lib/activity-metrics";
 
 import { Check, ChevronDown } from "lucide-react";
 import type { Activity, Award, Condition, RuleProgress } from "../lib/types";
@@ -169,7 +170,7 @@ export default function AwardHistory({
                           </time>{" "}
                           · {activity.typeName}
                           {activity.minutes !== null
-                            ? ` · ${activity.minutes} min`
+                            ? ` · ${formatMinutes(activity.minutes)}`
                             : " · trvanie neuvedené"}
                         </li>
                       ))}

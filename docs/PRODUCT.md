@@ -20,6 +20,8 @@ Hlavná navigácia (od 22. 11. 2026) má päť stále viditeľných položiek: *
 
 Povinné sú typ a deň aktivity. Trvanie, kilometre a poznámka sú voliteľné. Dátum aktivity je miestny kalendárny deň kurzu; createdAt/updatedAt sú oddelené UTC časy. Týždeň je pondelok–nedeľa. Dve aktivity v jednom dni sú dva zápisy, ale jeden pohybový deň. Neznáme trvanie ostáva null a nesplní časový limit. Server nepovolí budúce dokončené aktivity ani dátumy mimo prípravy. Idempotency key chráni nový zápis pred opakovaným requestom.
 
+Pri ručnom zápise môže byť trvanie aj vo formáte min:sek alebo hod:min:sek. Tempo a priemerná rýchlosť sa odvodia z času a vzdialenosti. Ak používateľ zmení tempo alebo rýchlosť pri zadanej vzdialenosti, formulár prepočíta trvanie. Samostatne sa tempo alebo rýchlosť ukladá iba pri chýbajúcom základe na výpočet. Na karte sú najviac tri hodnoty. Beh zobrazuje čas, kilometre a tempo, bicykel čas, kilometre a rýchlosť, turistika čas, kilometre a nastúpané metre. Priemerný tep dostane cez API iba autor a uvidí ho v detaile. Do rebríčkov, odmien, administrátorských prehľadov ani CSV nevstupuje.
+
 Texty sa zobrazujú ako React text, nikdy HTML. Používateľ môže meniť svoje komentáre a aktivity; organizátor môže odstrániť nevhodný obsah s auditom. Žiadne odmeny za lajky alebo komentáre.
 
 Studená sprcha alebo otužovanie a noc vonku začínajú ako skryté koncepty. Otužovanie má navyše odomknutie najskôr od ôsmeho dňa prípravy a samostatnú tabuľku. Po zverejnení a odomknutí vzniká najviac jedna vločka na člena/deň; skupina vidí dátum/druh a súhrny, poznámku iba autor a organizátor. Otužovanie ani iné úlohy nevytvárajú pohybové dni/minúty. Skryté koncepty sa neposielajú v účastníckom API, grafoch, obrázkoch ani oznámeniach.
@@ -38,7 +40,7 @@ Odmena môže byť drahokam, symbol s farbou alebo autorizovaný vlastný obráz
 
 Osem východiskových mott má doloženého autora/dielo, zdroj a označený slovenský preklad; v appke sa zobrazuje iba text a autor. Denný výber sa riadi časovým pásmom kurzu, poradie a interval upraví admin. Už zobrazený citát je pre celý miestny deň stabilný.
 
-Ročník, príprava a hlavná udalosť majú samostatné dátumy. Existujúca príprava sa aktualizáciou nemaže. Nový štart má presný desaťminútový náhľad, explicitné potvrdenie a povinnú úplnú zálohu. Zachová prihlásenie konajúceho organizátora, účty iných kurzov a konfiguráciu; voliteľne členov rovnakej skupiny. Výmaz dát a zmena obdobia sú jedna transakcia. Pozri ADMINISTRATOR.md.
+Ročník, príprava a hlavná udalosť majú samostatné dátumy. Existujúca príprava sa aktualizáciou nemaže. Nový štart má presný desaťminútový náhľad, explicitné potvrdenie a povinnú úplnú zálohu. Zachová všetkých aktívnych organizátorov, účty iných kurzov, knižnicu citátov a definície aktivít aj výziev. Zachovanie ostatných členstiev je voliteľné. Výmaz dát a zmena obdobia sú jedna transakcia. Pozri ADMINISTRATOR.md.
 
 ## PWA, výpadky a medvedík
 

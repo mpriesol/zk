@@ -332,19 +332,43 @@ export async function getMottos(db: Database, cid: string): Promise<Motto[]> {
     )
   ).map((r) => JSON.parse(r.data));
 }
-export async function dailyMotto(
+export async function mottosForDay(
   db: Database,
   course: Course,
   today: string,
-): Promise<Motto | null> {
-  if (course.mottoStartDate && today < course.mottoStartDate) return null;
+) {
+  const empty = { motto: null, squirrelMotto: null };
+  if (course.mottoStartDate && today < course.mottoStartDate) return empty;
   const candidates = (await getMottos(db, course.id)).filter(
     (m) =>
       m.active &&
       (!m.dateFrom || m.dateFrom <= today) &&
       (!m.dateTo || m.dateTo >= today),
   );
-  if (!candidates.length) return null;
+  if (!candidates.length) return empty;
+  const motto = await dailyMotto(db, course, today, candidates);
+  // Keep the group's daily snapshot stable. Send only one other short,
+  // currently eligible quotation, never the entire organizer library.
+  const short = candidates.filter(
+    (m) =>
+      m.id !== motto.id &&
+      m.text !== motto.text &&
+      m.text.length + m.author.length <= 84,
+  );
+  const pick = short[Math.floor(Math.random() * short.length)];
+  return {
+    motto,
+    squirrelMotto: pick
+      ? { id: pick.id, text: pick.text, author: pick.author }
+      : null,
+  };
+}
+async function dailyMotto(
+  db: Database,
+  course: Course,
+  today: string,
+  candidates: Motto[],
+): Promise<Motto> {
   const prior = await one(
     db,
     "SELECT snapshot FROM motto_daily WHERE course_id=? AND date=?",
