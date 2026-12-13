@@ -114,7 +114,9 @@ async function fixture(t: test.TestContext, base = appUrl) {
     )
     .run(course.startDate, course.endDate, courseId);
   let now = when,
-    perm = true,
+    permissions: unknown = ["ACTIVITY_EXPORT"],
+    nextPermissions: unknown,
+    permissionReads = 0,
     exchanged = 0,
     deleted = 0,
     refreshed = 0,
@@ -150,8 +152,15 @@ async function fixture(t: test.TestContext, base = appUrl) {
         "Bearer mock-access",
       );
       if (url.endsWith("/user/id")) return Response.json({ userId });
-      if (url.endsWith("/user/permissions"))
-        return Response.json(perm ? ["ACTIVITY_EXPORT"] : []);
+      if (url.endsWith("/user/permissions")) {
+        permissionReads++;
+        const result = permissions;
+        if (nextPermissions !== undefined) {
+          permissions = nextPermissions;
+          nextPermissions = undefined;
+        }
+        return Response.json(result);
+      }
       if (url.endsWith("/user/registration") && options?.method === "DELETE") {
         deleted++;
         return new Response(null, { status: 204 });
@@ -241,7 +250,11 @@ async function fixture(t: test.TestContext, base = appUrl) {
     finish,
     push,
     count,
-    deny: () => (perm = false),
+    setPermissions: (current: unknown, next?: unknown) => {
+      permissions = current;
+      nextPermissions = next;
+    },
+    permissionReads: () => permissionReads,
     advance: () => (now = new Date(when.getTime() + 7200000)),
     stats: () => ({ exchanged, deleted, refreshed }),
   };
@@ -272,8 +285,61 @@ test("OAuth enforces approval, same origin, account binding, PKCE and one-use ex
   const expired = await f.begin(f.admin);
   f.advance();
   assert.equal(await f.finish(expired, f.admin), "expired");
-  f.deny();
+  f.setPermissions(["HEALTH_EXPORT"]);
   assert.equal(await f.finish(await f.begin(f.admin), f.admin), "permission");
+});
+test("Garmin consent accepts the permissions envelope and preserves drafts until an explicit revocation", async (t) => {
+  const f = await fixture(t);
+  f.setPermissions({ permissions: ["ACTIVITY_EXPORT"], extra: "ignored" });
+  const path = await f.begin();
+  assert.equal(await f.finish(path), "connected");
+  assert.equal(await f.finish(path), "expired");
+  assert.equal(f.permissionReads(), 1);
+  await f.push({ activities: [activity] });
+  const bad = await f.call("garmin/push/" + pushSecret, {
+    userPermissionsChange: [{ userId }],
+  });
+  assert.equal(bad.status, 400);
+  await f.push({
+    userPermissionsChange: [{ userId, userPermissions: ["ACTIVITY_EXPORT"] }],
+  });
+  const state = await f.state();
+  assert.equal(state.garmin.connected, true);
+  assert.equal(state.garmin.drafts.length, 1);
+  await f.push({
+    userPermissionsChange: [{ userId, permissions: ["HEALTH_EXPORT"] }],
+  });
+  assert.equal((await f.state()).garmin.connected, false);
+  assert.equal(f.count("garmin_drafts"), 0);
+});
+test("OAuth rejects unknown, ambiguous and malformed permissions without linking", async (t) => {
+  const f = await fixture(t);
+  for (const data of [
+    { info: ["ACTIVITY_EXPORT"] },
+    { permissions: "ACTIVITY_EXPORT" },
+    { permissions: ["ACTIVITY_EXPORT"], userPermissions: [] },
+    [false, "ACTIVITY_EXPORT"],
+    null,
+  ]) {
+    f.setPermissions(data);
+    assert.equal(await f.finish(await f.begin()), "permission_format");
+  }
+  f.setPermissions({
+    permissions: ["NO_ACTIVITY_EXPORT", "ACTIVITY_EXPORT_DISABLED"],
+  });
+  assert.equal(await f.finish(await f.begin()), "permission");
+  f.setPermissions({ permissions: [] });
+  assert.equal(await f.finish(await f.begin()), "permission_empty");
+  assert.equal(f.count("garmin_connections"), 0);
+  f.setPermissions([["ACTIVITY_EXPORT"]]);
+  assert.equal(await f.finish(await f.begin()), "connected");
+});
+test("an empty first permission list is checked once more without replaying the code", async (t) => {
+  const f = await fixture(t);
+  f.setPermissions([], { userPermissions: ["ACTIVITY_EXPORT"] });
+  assert.equal(await f.finish(await f.begin()), "connected");
+  assert.equal(f.permissionReads(), 2);
+  assert.equal(f.stats().exchanged, 1);
 });
 test("verified push to private drafts, idempotent approval, owner-only HR, no GPS or credential disclosure", async (t) => {
   const f = await fixture(t);

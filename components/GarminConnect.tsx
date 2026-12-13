@@ -11,7 +11,12 @@ const messages: Record<string, string> = {
     "Garmin je pripojený. Po synchronizácii hodiniek tu nájdeš nové aktivity.",
   expired: "Platnosť prepojenia vypršala. Prihlás sa a začni znova.",
   cancelled: "Prepojenie bolo zrušené.",
-  permission: "Na prepojenie povoľ v Garmin Connect zdieľanie aktivít.",
+  permission:
+    "Garmin nepotvrdil zdieľanie aktivít. Pri ďalšom prepojení skontroluj, či máš zapnuté Aktivity.",
+  permission_empty:
+    "Garmin zatiaľ nevrátil žiadne povolenia. Počkaj chvíľu a skús prepojenie znova.",
+  permission_format:
+    "Nepodarilo sa rozpoznať odpoveď Garminu o povoleniach. Oznám to organizátorovi.",
   conflict: "Prepojenie už nie je dostupné alebo je priradené k inému členu.",
   failed: "Garmin sa nepodarilo pripojiť. Skús to znova neskôr.",
 };
@@ -35,7 +40,11 @@ export default function GarminConnect({
     if (outcome) {
       setOpened(true);
       setMessage(
-        Object.hasOwn(messages, outcome) ? messages[outcome] : messages.failed,
+        outcome === "connected" && !state.garmin?.connected
+          ? "Prepojenie už nie je aktívne. Skús ho vytvoriť znova."
+          : Object.hasOwn(messages, outcome)
+            ? messages[outcome]
+            : messages.failed,
       );
       url.searchParams.delete("garmin");
       history.replaceState(null, "", url);

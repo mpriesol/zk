@@ -30,10 +30,24 @@ const record = item.extend({
   isParent: z.boolean().optional(),
   parentSummaryId: z.string().nullish(),
 });
-const changes = item.extend({
-  permissions: z.array(z.string()).optional(),
-  userPermissions: z.array(z.string()).optional(),
+// Only a known permission list can grant access or revoke an existing link.
+// An absent field is different from an explicit empty list.
+const permissionList = z.array(z.string().min(1));
+const permissionFields = z.object({
+  permissions: permissionList.optional(),
+  userPermissions: permissionList.optional(),
 });
+function oneList(p: z.infer<typeof permissionFields>) {
+  return (p.permissions !== undefined) !== (p.userPermissions !== undefined);
+}
+export const garminPermissions = z.union([
+  permissionList,
+  z.tuple([permissionList]).transform(([list]) => list),
+  permissionFields
+    .refine(oneList)
+    .transform((p) => p.permissions ?? p.userPermissions!),
+]);
+const changes = item.merge(permissionFields).refine(oneList);
 const batch = z
   .object({
     activities: z.array(z.unknown()).max(1000).optional(),
@@ -173,8 +187,7 @@ export async function receiveGarmin(
   const removed = [
     ...(payload.data.deregistrations ?? []),
     ...(payload.data.userPermissionsChange ?? []).filter(
-      (c) =>
-        !(c.permissions ?? c.userPermissions ?? []).includes("ACTIVITY_EXPORT"),
+      (c) => !(c.permissions ?? c.userPermissions!).includes("ACTIVITY_EXPORT"),
     ),
   ];
   for (const u of removed)

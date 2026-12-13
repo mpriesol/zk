@@ -1,11 +1,17 @@
 import { randomBytes } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import { z } from "zod";
 import { one, run } from "../lib/database.ts";
 import { databaseOperation } from "./database-queue.ts";
 import type { SQLiteDatabase } from "./sqlite.ts";
 import type { AuthSettings } from "./auth.ts";
-import { digest, privateHeaders, reply } from "./garmin-data.ts";
+import {
+  digest,
+  garminPermissions,
+  privateHeaders,
+  reply,
+} from "./garmin-data.ts";
 
 export interface GarminOptions {
   clientId: string;
@@ -39,11 +45,6 @@ const tokenSchema = z.object({
   refresh_token: z.string().optional(),
   expires_in: z.number().positive(),
 });
-const consent = z.array(z.string());
-function canExport(data: unknown) {
-  const items = Array.isArray(data) ? data.flat() : [];
-  return consent.parse(items).includes("ACTIVITY_EXPORT");
-}
 async function exchange(cfg: GarminOptions, fields: Record<string, string>) {
   const res = await (cfg.request ?? fetch)(tokenUrl, {
     method: "POST",
@@ -136,11 +137,23 @@ export async function garminEndpoint(
           code_verifier: pending.verifier,
           redirect_uri: callback,
         });
-        const [id, permissions] = await Promise.all([
+        const [id, rawPermissions] = await Promise.all([
           userRequest(cfg, tokens.access_token, "id"),
           userRequest(cfg, tokens.access_token, "permissions"),
         ]);
-        if (!canExport(permissions)) return redirect("permission");
+        let result = garminPermissions.safeParse(rawPermissions);
+        if (result.success && result.data.length === 0) {
+          // Allow for a newly recorded grant. Retry only the read, outside
+          // the SQLite queue, never the one-use authorization code.
+          await delay(750);
+          result = garminPermissions.safeParse(
+            await userRequest(cfg, tokens.access_token, "permissions"),
+          );
+        }
+        if (!result.success) return redirect("permission_format");
+        if (result.data.length === 0) return redirect("permission_empty");
+        if (!result.data.includes("ACTIVITY_EXPORT"))
+          return redirect("permission");
         const userHash = digest(
           z.object({ userId: z.string().min(1).max(256) }).parse(id).userId,
         );

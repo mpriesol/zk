@@ -27,6 +27,16 @@ docker compose --env-file zk.env -p cestou-zimy up -d --no-deps --force-recreate
 6. V [Garmin API Tools](https://apis.garmin.com/tools/endpoints) nastav doručovanie **Push** pre **Activities** (súhrny), **Deregistrations** a **User Permissions Change**. Zapni všetky tri. Môžu používať tú istú URL adresu `https://priprava.zimnykurz.sk/api/garmin/push/<GARMIN_PUSH_SECRET>`. Zástupný text aj so zátvorkami nahraď iba tretím tajomstvom. Bez koncovej lomky. Nepoužívaj klientsky secret v URL. Nezapínaj Ping/Pull, vzorky, mapy alebo FIT súbory.
 7. V appke otvor **Ja → Garmin Connect**, potvrď súhlas, stlač **Prepojiť s Garminom** a povoľ aktivity. Po prvom prenose spusti v portáli partnerské overenie podľa pridelených oprávnení. Bez reálnych klientskych údajov sa tento krok lokálne nedá overiť.
 
+## Keď po súhlase zostane tlačidlo Prepojiť
+
+O úspechu rozhoduje stav **Pripojené** alebo **Na kontrolu** v časti **Ja → Garmin Connect**. HTTP 200 pri teste s prázdnym zoznamom aktivít overí iba príjem správ Push. Dokončenie prepojenia vyžaduje samostatné potvrdenie oprávnenia `ACTIVITY_EXPORT` z Garminu.
+
+- Ak Garmin nepotvrdí zdieľanie aktivít, over **Activity API** v nastavení aplikácie a **Aktivity** pri pripájaní účtu.
+- Ak je zoznam povolení prázdny, ZK ho po 750 ms načíta ešte raz. Ak zostane prázdny, počkaj chvíľu a začni nový pokus v ZK.
+- Ak ZK nerozpozná odpoveď, prepojenie sa neuloží. Organizátorovi pošli iba text hlášky a čas pokusu. Neposielaj návratovú adresu s parametrami ani žiadne tokeny.
+
+Po oprave začni nové prepojenie v ZK. Starý autorizačný kód sa nedá použiť druhýkrát.
+
 ## Kontrola pred pozvaním skupiny
 
 - Vytvor nový tréning počas obdobia prípravy a synchronizuj hodinky. Po návrate do appky otvor Ja, prípadne obnov stránku. V sekcii Garmin Connect uvidíš návrh. Súkromný návrh sám nezíska odmenu a nezobrazí sa inému členovi. Naraz sa načítava najviac 50 najnovších čakajúcich návrhov.
