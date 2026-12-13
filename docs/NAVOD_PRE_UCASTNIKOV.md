@@ -64,4 +64,9 @@ Zvonček hore otvorí správy organizátorov; dôležitá správa je aj ako pruh
 
 ## Záznamy z hodiniek
 
-Ak organizátor zapol prepojenie, v **Ja → Garmin Connect** môžeš po súhlase pripojiť svoj účet. Po synchronizácii hodiniek tam pribudnú nové tréningy. Vyber **Skontrolovať**, uprav údaje a potvrď cez **Uložiť**. Zápis sa tým zverejní v kurze aj s označením zdroja a prípadným modelom hodiniek. Priemerný tep vidíš v appke len ty. Trasa sa neukladá. Ak si tréning už zapísal ručne, môžeš návrh vynechať. Odpojením vymažeš čakajúce návrhy. Potvrdené aktivity môžeš odstrániť zo svojho denníka.
+V **Ja → Garmin Connect** si vyber, či chceš nové aktivity automaticky zdieľať so skupinou. Pri novom prepojení je políčko zaškrtnuté. Nastavenie môžeš kedykoľvek zmeniť bez odpojenia hodiniek. Zmena platí len pre nové importy.
+
+- **Zapnuté** — po synchronizácii uvidí skupina tvoju aktivitu v časti **Spolu**. Ak appka nevie určiť šport alebo nájde podobný ručný zápis, nechá ti návrh na kontrolu.
+- **Vypnuté** — každý tréning vidíš najprv iba ty. Vyber **Skontrolovať**, uprav údaje a potvrď cez **Uložiť**. Duplicitný návrh môžeš **Vynechať**.
+
+Pri zdieľaní skupina uvidí aj zdroj a prípadný model zariadenia. Priemerný tep vidíš iba ty. Trasu neukladáme. Odpojením vymažeš čakajúce návrhy. Zverejnené aktivity môžeš odstrániť zo svojho denníka.

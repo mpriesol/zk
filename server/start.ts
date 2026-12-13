@@ -29,7 +29,7 @@ import {
   credentialUser,
   type AccountSession,
 } from "./accounts.ts";
-import { handleRequest, type ServerConfig } from "../lib/server.ts";
+import { handleRequest, recalculate, type ServerConfig } from "../lib/server.ts";
 import { drainOutbox, type OutboxConfig } from "../lib/outbox.ts";
 import {
   mediaEndpoint,
@@ -98,6 +98,7 @@ export function createApiHandler(
           settings.courseId,
           garmin,
           config.now?.() ?? new Date(),
+          recalculate,
         );
     }
     if (path.startsWith("/api/auth/")) {

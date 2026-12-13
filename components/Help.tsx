@@ -27,7 +27,7 @@ const steps = [
   ],
   [
     "Ja: tvoja príprava",
-    "V Ja hore nájdeš Appku na ploche a Upozornenia: každé zapneš jedným tlačidlom. Upozornenie príde na správu organizátorov a keď niekto podporí alebo okomentuje tvoju aktivitu; klepnutím sa otvorí priamo daná aktivita. Ďalej je tvoj týždeň alebo mesiac, štatistiky, tvoje zápisy a nastavenia. Organizátor tu nájde aj Administráciu.",
+    "V časti Garmin Connect si vyber automatické zdieľanie nových aktivít alebo ručné schvaľovanie. Čakajúce návrhy zostanú súkromné. V Ja nájdeš aj inštaláciu appky na plochu, upozornenia, svoj týždeň či mesiac, štatistiky, zápisy a nastavenia. Organizátor tu nájde aj Administráciu.",
   ],
   [
     "Správy a appka na ploche",

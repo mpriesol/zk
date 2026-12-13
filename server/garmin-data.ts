@@ -134,11 +134,11 @@ export async function readGarminStatus(
 ): Promise<GarminStatus> {
   const connection = await one(
     db,
-    "SELECT 1 FROM garmin_connections WHERE course_id=? AND member_id=?",
+    "SELECT auto_publish FROM garmin_connections WHERE course_id=? AND member_id=?",
     cid,
     mid,
   );
-  if (!connection) return { connected: false, drafts: [] };
+  if (!connection) return { connected: false, autoPublish: false, drafts: [] };
   const drafts = await rows(
     db,
     "SELECT id, summary FROM garmin_drafts WHERE member_id=? AND summary IS NOT NULL ORDER BY started DESC LIMIT 50",
@@ -146,6 +146,7 @@ export async function readGarminStatus(
   );
   return {
     connected: true,
+    autoPublish: connection.auto_publish === 1,
     drafts: drafts.map((d) => ({
       ...JSON.parse(d.summary),
       garminDraftId: d.id,
@@ -167,6 +168,7 @@ export async function receiveGarmin(
   cid: string,
   settings: { pushSecret: string; clientId: string },
   now: Date,
+  recalculate: typeof import("../lib/server.ts").recalculate,
 ) {
   const expected = Buffer.from("/api/garmin/push/" + settings.pushSecret);
   const actual = Buffer.from(path);
@@ -184,6 +186,8 @@ export async function receiveGarmin(
   if (!row) return reply({});
   const course: Course = JSON.parse(row.data);
   const writes: Statement[] = [];
+  const activityIds: string[] = [];
+  const timestamp = now.toISOString();
   const removed = [
     ...(payload.data.deregistrations ?? []),
     ...(payload.data.userPermissionsChange ?? []).filter(
@@ -201,6 +205,7 @@ export async function receiveGarmin(
   for (const input of payload.data.activities ?? []) {
     const a = summarizeGarmin(input, course, now);
     if (!a) continue;
+    const draftId = uid();
     writes.push(
       db
         .prepare(
@@ -212,7 +217,7 @@ export async function receiveGarmin(
       WHERE garmin_drafts.summary IS NOT NULL`,
         )
         .bind(
-          uid(),
+          draftId,
           a.sourceHash,
           a.started,
           JSON.stringify(a.summary),
@@ -221,7 +226,69 @@ export async function receiveGarmin(
           a.sourceHash,
         ),
     );
+    const s = a.summary;
+    if (!s.typeId) continue;
+    // Only a first delivery can have this fresh draft ID. A retry keeps the
+    // original ID, including pending, dismissed and already published drafts.
+    const activityId = uid();
+    activityIds.push(activityId);
+    writes.push(
+      db
+        .prepare(
+          `INSERT INTO activities
+          (id,course_id,member_id,type_id,date,minutes,distance,elevation_gain,average_heart_rate,
+           note,created_at,updated_at,idempotency_key,garmin_source,garmin_hash)
+        SELECT ?,c.course_id,d.member_id,t.id,?,?,?,?,?,'',?,?,'garmin/'||d.id,?,d.source_hash
+        FROM garmin_drafts d JOIN garmin_connections c ON c.member_id=d.member_id
+        JOIN activity_types t ON t.course_id=c.course_id AND t.id=?
+        WHERE d.id=? AND d.summary IS NOT NULL AND c.course_id=? AND c.auto_publish=1
+          AND t.active=1 AND t.hidden=0 AND t.group_name<>'task'
+          AND COALESCE(t.challenge_id,'')<>c.course_id||'-cold'
+          AND NOT EXISTS (
+            SELECT 1 FROM activities m
+            WHERE m.course_id=c.course_id AND m.member_id=d.member_id AND m.type_id=t.id
+              AND m.garmin_hash IS NULL AND m.date=?
+              AND (abs(m.minutes-?)<1 OR (? > 0 AND abs(m.distance-?)<0.05))
+          )`,
+        )
+        .bind(
+          activityId,
+          s.date,
+          s.minutes,
+          s.distance,
+          s.elevationGain,
+          s.averageHeartRate,
+          timestamp,
+          timestamp,
+          s.garminSource,
+          s.typeId,
+          draftId,
+          cid,
+          s.date,
+          s.minutes,
+          s.distance,
+          s.distance,
+        ),
+      db
+        .prepare(
+          "UPDATE garmin_drafts SET summary=NULL WHERE id=? AND EXISTS (SELECT 1 FROM activities WHERE id=?)",
+        )
+        .bind(draftId, activityId),
+    );
   }
   if (writes.length) await db.batch(writes);
+  // All writes, including the duplicate markers, commit together. Reuse the
+  // manual entry award calculation once per affected member, not per workout.
+  if (activityIds.length) {
+    const authors = await rows<{ member_id: string }>(
+      db,
+      "SELECT DISTINCT member_id FROM activities WHERE course_id=? AND id IN (SELECT value FROM json_each(?))",
+      cid,
+      JSON.stringify(activityIds),
+    );
+    const today = todayInZone(course.timezone, now);
+    for (const author of authors)
+      await recalculate(db, course, author.member_id, today, timestamp);
+  }
   return reply({});
 }

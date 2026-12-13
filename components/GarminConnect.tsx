@@ -7,8 +7,7 @@ import { formatMinutes } from "./Feed";
 import "./garmin.css";
 
 const messages: Record<string, string> = {
-  connected:
-    "Garmin je pripojený. Po synchronizácii hodiniek tu nájdeš nové aktivity.",
+  connected: "",
   expired: "Platnosť prepojenia vypršala. Prihlás sa a začni znova.",
   cancelled: "Prepojenie bolo zrušené.",
   permission:
@@ -29,8 +28,11 @@ export default function GarminConnect({
   onImport: (draft: GarminDraft) => void;
   onRefresh: () => Promise<void>;
 }) {
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState("");
+  const busy = !!pending;
   const [consent, setConsent] = useState(false);
+  const [initialAutoPublish, setInitialAutoPublish] = useState(true);
+  const [modeUnknown, setModeUnknown] = useState(false);
   const [message, setMessage] = useState("");
   const [opened, setOpened] = useState(false);
   const [confirm, setConfirm] = useState("");
@@ -50,21 +52,28 @@ export default function GarminConnect({
       history.replaceState(null, "", url);
     }
   }, []);
+  useEffect(() => {
+    setConsent(false);
+    setInitialAutoPublish(true);
+    setModeUnknown(false);
+    setConfirm("");
+  }, [state.garmin?.connected]);
   if (!state.garmin) return null;
   const { drafts, connected } = state.garmin;
+  const autoPublish = connected ? state.garmin.autoPublish : initialAutoPublish;
   async function submit(
-    action: "connect" | "disconnect" | "dismiss",
-    id?: string,
+    action: "connect" | "disconnect" | "dismiss" | "settings",
+    fields: Record<string, boolean | string> = {},
   ) {
-    if (busy) return;
-    setBusy(true);
+    if (busy || (action === "connect" && !consent)) return;
+    setPending(action);
     setMessage("");
     try {
       const res = await fetch(appPath("/api/garmin/" + action), {
         method: "POST",
         cache: "no-store",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ consent, id }),
+        body: JSON.stringify(fields),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Nepodarilo sa uložiť zmenu.");
@@ -72,6 +81,11 @@ export default function GarminConnect({
         window.location.assign(data.url);
         return;
       }
+      if (
+        action === "settings" &&
+        (!data.ok || data.autoPublish !== fields.autoPublish)
+      )
+        throw new Error("Nepodarilo sa potvrdiť nastavenie.");
       setConfirm("");
       setConsent(false);
       await onRefresh();
@@ -79,9 +93,12 @@ export default function GarminConnect({
         data.warning || (action === "disconnect" ? "Garmin je odpojený." : ""),
       );
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Skontroluj pripojenie.");
+      // A lost response can mean the server saved a different sharing mode.
+      if (action === "settings") setModeUnknown(true);
+      else
+        setMessage(e instanceof Error ? e.message : "Skontroluj pripojenie.");
     } finally {
-      setBusy(false);
+      setPending("");
     }
   }
   return (
@@ -102,43 +119,71 @@ export default function GarminConnect({
       </summary>
       <div>
         {message && <p role="status">{message}</p>}
+        {connected && modeUnknown ? (
+          <div role="alert">
+            Nastavenie zdieľania sa nepodarilo overiť.
+            <button type="button" onClick={() => window.location.reload()}>
+              Obnoviť stránku
+            </button>
+          </div>
+        ) : (
+          <>
+            <label className="garmin-mode">
+              <input
+                type="checkbox"
+                checked={autoPublish}
+                disabled={busy}
+                aria-describedby={!autoPublish ? "garmin-sharing" : undefined}
+                onChange={(e) => {
+                  const checked = e.currentTarget.checked;
+                  if (connected) {
+                    void submit("settings", { autoPublish: checked });
+                  } else {
+                    setConsent(false);
+                    setInitialAutoPublish(checked);
+                  }
+                }}
+              />
+              Automaticky zdieľať nové aktivity so skupinou
+            </label>
+            {!autoPublish && (
+              <p id="garmin-sharing" className="garmin-hint">
+                Každú aktivitu najprv schváliš.
+              </p>
+            )}
+          </>
+        )}
         {!connected ? (
           <>
-            <p>
-              Po synchronizácii hodiniek sa sem automaticky načítajú nové
-              aktivity z obdobia prípravy. Staršie tréningy sa nenačítajú.
-            </p>
-            <p>
-              Skupina uvidí zápis až po tvojom potvrdení. Priemerný tep vidíš
-              iba ty. Trasu neukladáme.
-            </p>
             <label>
               <input
                 type="checkbox"
                 checked={consent}
                 disabled={busy}
                 onChange={(e) => setConsent(e.target.checked)}
-              />{" "}
-              Súhlasím s načítaním športu, dátumu, času, vzdialenosti, stúpania
-              a priemerného tepu. Pri zverejnení sa ukáže aj model zariadenia
-              Garmin. Prepojenie môžem kedykoľvek zrušiť.
+              />
+              <span>
+                {autoPublish
+                  ? "Súhlasím s importom a automatickým zdieľaním aktivít."
+                  : "Súhlasím s importom aktivít do súkromných návrhov."}
+              </span>
             </label>
+            <p className="garmin-hint">
+              Skupina uvidí aj model hodiniek. Priemerný tep vidíš iba ty. Trasu
+              neukladáme.
+            </p>
             <button
               type="button"
               className="button primary"
               disabled={busy || !consent}
-              onClick={() => void submit("connect")}
+              onClick={() => void submit("connect", { consent, autoPublish })}
             >
               Prepojiť s Garminom
             </button>
           </>
         ) : (
           <>
-            <p>
-              {drafts.length
-                ? "Tieto návrhy vidíš iba ty. Pred zverejnením môžeš údaje upraviť."
-                : "Nové aktivity sa tu objavia po synchronizácii s Garmin Connect."}
-            </p>
+            {drafts.length > 0 && <strong>Súkromné návrhy</strong>}
             {drafts.map((d) => {
               const type = state.types.find(
                 (t) =>
@@ -151,6 +196,7 @@ export default function GarminConnect({
                 type &&
                 state.activities.some(
                   (a) =>
+                    !a.fromGarmin &&
                     a.memberId === state.me.id &&
                     a.typeId === type.id &&
                     a.date === d.date &&
@@ -175,7 +221,7 @@ export default function GarminConnect({
                     · {d.garminSource ?? "Garmin"}
                   </small>
                   {duplicate && (
-                    <strong>Podobný zápis už v denníku máš.</strong>
+                    <strong>Podobný ručný zápis už v denníku máš.</strong>
                   )}
                   <div>
                     {confirm === d.garminDraftId ? (
@@ -184,7 +230,7 @@ export default function GarminConnect({
                           className="button"
                           disabled={busy}
                           onClick={() =>
-                            void submit("dismiss", d.garminDraftId)
+                            void submit("dismiss", { id: d.garminDraftId })
                           }
                         >
                           Vynechať tento návrh

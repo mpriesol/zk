@@ -113,7 +113,14 @@ async function fixture(t: test.TestContext, base = appUrl) {
       "UPDATE courses SET data=json_set(data,'$.startDate',?,'$.endDate',?) WHERE id=?",
     )
     .run(course.startDate, course.endDate, courseId);
+  // Bootstrap uses the real clock. Keep award eligibility on the fixture calendar.
+  db.native
+    .prepare(
+      "UPDATE rules SET effective_from=?,data=json_set(data,'$.effectiveFrom',?) WHERE course_id=?",
+    )
+    .run(course.startDate, course.startDate, courseId);
   let now = when,
+    providerUserId = userId,
     permissions: unknown = ["ACTIVITY_EXPORT"],
     nextPermissions: unknown,
     permissionReads = 0,
@@ -151,7 +158,8 @@ async function fixture(t: test.TestContext, base = appUrl) {
         new Headers(options?.headers).get("authorization"),
         "Bearer mock-access",
       );
-      if (url.endsWith("/user/id")) return Response.json({ userId });
+      if (url.endsWith("/user/id"))
+        return Response.json({ userId: providerUserId });
       if (url.endsWith("/user/permissions")) {
         permissionReads++;
         const result = permissions;
@@ -217,8 +225,12 @@ async function fixture(t: test.TestContext, base = appUrl) {
   );
   const state = async (cookie = athlete) =>
     (await call("state", undefined, cookie)).json();
-  const begin = async (cookie = athlete) => {
-    const response = await call("garmin/connect", { consent: true }, cookie);
+  const begin = async (cookie = athlete, autoPublish?: boolean) => {
+    const response = await call(
+      "garmin/connect",
+      { consent: true, autoPublish },
+      cookie,
+    );
     assert.equal(response.status, 200);
     assert.match(response.headers.get("cache-control")!, /no-store/);
     const url = new URL((await response.json()).url);
@@ -250,6 +262,9 @@ async function fixture(t: test.TestContext, base = appUrl) {
     finish,
     push,
     count,
+    setUserId: (id: string) => {
+      providerUserId = id;
+    },
     setPermissions: (current: unknown, next?: unknown) => {
       permissions = current;
       nextPermissions = next;
@@ -263,6 +278,11 @@ test("OAuth enforces approval, same origin, account binding, PKCE and one-use ex
   const f = await fixture(t, "https://hub.biketrek.sk/zk");
   assert.equal((await f.call("garmin/connect", {})).status, 401);
   assert.equal((await f.call("garmin/connect", {}, f.athlete)).status, 400);
+  for (const body of [
+    { autoPublish: true },
+    { consent: true, autoPublish: "yes" },
+  ])
+    assert.equal((await f.call("garmin/connect", body, f.athlete)).status, 400);
   assert.equal(
     (
       await f.call(
@@ -305,6 +325,7 @@ test("Garmin consent accepts the permissions envelope and preserves drafts until
   });
   const state = await f.state();
   assert.equal(state.garmin.connected, true);
+  assert.equal(state.garmin.autoPublish, false);
   assert.equal(state.garmin.drafts.length, 1);
   await f.push({
     userPermissionsChange: [{ userId, permissions: ["HEALTH_EXPORT"] }],
@@ -376,6 +397,7 @@ test("verified push to private drafts, idempotent approval, owner-only HR, no GP
   );
   assert.deepEqual((await f.state(f.admin)).garmin, {
     connected: false,
+    autoPublish: false,
     drafts: [],
   });
   const save = {
@@ -434,6 +456,147 @@ test("verified push to private drafts, idempotent approval, owner-only HR, no GP
   assert.equal(f.count("garmin_connections"), 0);
   assert.equal(f.count("garmin_drafts"), 0);
   assert.equal(f.count("activities"), 1);
+});
+test("OAuth opt-in publishes recognized activities once, awards movement and keeps heart rate private", async (t) => {
+  const f = await fixture(t);
+  const callback = await f.begin(f.athlete, true);
+  assert.equal((await f.state()).garmin.autoPublish, false);
+  assert.equal(await f.finish(callback), "connected");
+  const run = { ...activity, deviceName: "Forerunner 965" };
+  const unknown = { ...activity, activityId: 2, activityType: "YACHTING" };
+  await f.push({ activities: [run, run, unknown] });
+  await f.push({ activities: [run, unknown] });
+  const state = await f.state();
+  assert.equal(state.garmin.autoPublish, true);
+  assert.equal(state.garmin.drafts.length, 1);
+  assert.equal(state.garmin.drafts[0].typeId, undefined);
+  assert.equal(state.activities.length, 1);
+  const mine = state.activities[0];
+  assert.equal(mine.memberId, state.me.id);
+  assert.equal(mine.typeId, "snow-run");
+  assert.equal(mine.date, "2026-12-13");
+  assert.equal(mine.minutes, 44);
+  assert.equal(mine.distance, 8);
+  assert.equal(mine.elevationGain, 185);
+  assert.equal(mine.averageHeartRate, 148);
+  assert.equal(mine.fromGarmin, true);
+  assert.equal(mine.garminSource, "Garmin Forerunner 965");
+  assert.doesNotMatch(
+    JSON.stringify(state),
+    /Latitude|synthetic-watch|mock-access/,
+  );
+  const other = await f.state(f.admin);
+  assert.equal(other.activities[0].id, mine.id);
+  assert.ok(!("averageHeartRate" in other.activities[0]));
+  assert.equal(other.garmin.drafts.length, 0);
+  assert.equal(f.count("awards"), 0);
+
+  // A second watch activity can cover the same distance in the same time.
+  const secondRun = {
+    ...run,
+    activityId: 3,
+    startTimeInSeconds: activity.startTimeInSeconds + 7200,
+  };
+  await f.push({ activities: [secondRun, secondRun] });
+  // Reading the owner's /state also recalculates awards. Check the push itself first.
+  assert.equal(f.count("awards"), 1);
+  assert.equal(f.count("activities"), 2);
+  const award = (await f.state()).awards[0];
+  assert.equal(award.ruleKey, "foot");
+  assert.equal(award.memberId, state.me.id);
+  await f.push({
+    deregistrations: [{ userId }],
+    activities: [{ ...run, activityId: 4 }],
+  });
+  assert.equal(f.count("activities"), 2);
+  assert.equal((await f.state()).garmin.autoPublish, false);
+});
+test("auto-publishing leaves a possible duplicate of a manual entry for review", async (t) => {
+  const f = await fixture(t);
+  assert.equal(await f.finish(await f.begin(f.athlete, true)), "connected");
+  const save = await f.call(
+    "action",
+    {
+      action: "saveActivity",
+      idempotencyKey: randomUUID(),
+      typeId: "snow-run",
+      date: "2026-12-13",
+      minutes: 44,
+      distance: 8,
+      note: "Ručný zápis",
+    },
+    f.athlete,
+  );
+  assert.equal(save.status, 200, await save.clone().text());
+  await f.push({ activities: [activity, activity] });
+  const state = await f.state();
+  assert.equal(state.garmin.autoPublish, true);
+  assert.equal(state.activities.length, 1);
+  assert.equal(state.activities[0].note, "Ručný zápis");
+  assert.ok(!state.activities[0].fromGarmin);
+  assert.equal(state.garmin.drafts.length, 1);
+  assert.equal(state.garmin.drafts[0].typeId, "snow-run");
+  assert.equal(state.awards.length, 0);
+});
+test("settings require a linked session and affect only that member's new deliveries", async (t) => {
+  const f = await fixture(t);
+  const path = "garmin/settings",
+    enable = { autoPublish: true };
+  assert.equal((await f.call(path, enable)).status, 401);
+  assert.equal((await f.call(path, enable, f.athlete)).status, 409);
+  assert.equal(await f.finish(await f.begin(f.athlete, false)), "connected");
+  assert.equal(
+    (await f.call(path, enable, f.athlete, "https://other.example")).status,
+    403,
+  );
+  for (const invalid of [{}, { autoPublish: "true" }, { autoPublish: 1 }])
+    assert.equal((await f.call(path, invalid, f.athlete)).status, 400);
+  assert.equal((await f.state()).garmin.autoPublish, false);
+  const discarded = {
+    ...activity,
+    activityId: 2,
+    startTimeInSeconds: activity.startTimeInSeconds + 3600,
+  };
+  await f.push({ activities: [activity, discarded] });
+  const [drop, pending] = (await f.state()).garmin.drafts;
+  assert.ok(pending);
+  assert.equal(
+    (await f.call("garmin/dismiss", { id: drop.garminDraftId }, f.athlete))
+      .status,
+    200,
+  );
+
+  const adminWatch = "another-watch-user";
+  f.setUserId(adminWatch);
+  assert.equal(await f.finish(await f.begin(f.admin), f.admin), "connected");
+  const saved = await f.call(path, enable, f.athlete);
+  assert.equal(saved.status, 200);
+  assert.match(saved.headers.get("cache-control")!, /no-store/);
+  assert.equal((await f.state()).garmin.autoPublish, true);
+  assert.equal((await f.state(f.admin)).garmin.autoPublish, false);
+  const fresh = {
+    ...activity,
+    activityId: 3,
+    startTimeInSeconds: activity.startTimeInSeconds + 7200,
+  };
+  await f.push({
+    activities: [activity, discarded, fresh, { ...fresh, userId: adminWatch }],
+  });
+  const state = await f.state();
+  assert.deepEqual(state.garmin.drafts, [pending]);
+  assert.equal(state.activities.length, 1);
+  assert.equal(state.activities[0].memberId, state.me.id);
+  assert.equal((await f.state(f.admin)).garmin.drafts.length, 1);
+
+  assert.equal(
+    (await f.call(path, { autoPublish: false }, f.athlete)).status,
+    200,
+  );
+  await f.push({ activities: [fresh, { ...fresh, activityId: 4 }] });
+  const manual = await f.state();
+  assert.equal(manual.garmin.autoPublish, false);
+  assert.equal(manual.activities.length, 1);
+  assert.equal(manual.garmin.drafts.length, 2);
 });
 test("Garmin revocation, lost membership and new season stop imports and clear private drafts and credentials", async (t) => {
   const f = await fixture(t);

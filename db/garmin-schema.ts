@@ -12,6 +12,7 @@ export const garminOauth = sqliteTable("garmin_oauth", {
   stateHash: text("state_hash").notNull().unique(),
   verifier: text("verifier").notNull(),
   expires: integer("expires").notNull(),
+  autoPublish: integer("auto_publish").notNull().default(0),
 });
 export const garminConnections = sqliteTable("garmin_connections", {
   memberId: text("member_id")
@@ -21,6 +22,7 @@ export const garminConnections = sqliteTable("garmin_connections", {
   userHash: text("user_hash").notNull().unique(),
   credentials: text("credentials").notNull(),
   linkedAt: integer("linked_at").notNull(),
+  autoPublish: integer("auto_publish").notNull().default(0),
 });
 export const garminDrafts = sqliteTable(
   "garmin_drafts",

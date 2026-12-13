@@ -489,7 +489,7 @@ function progressFor(
   }
   return out;
 }
-async function recalculate(
+export async function recalculate(
   db: Database,
   course: Course,
   memberId: string,

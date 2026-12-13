@@ -51,6 +51,7 @@ export interface GarminDraft extends ActivityPrefill {
 }
 export interface GarminStatus {
   connected: boolean;
+  autoPublish: boolean;
   drafts: GarminDraft[];
 }
 export interface Activity {

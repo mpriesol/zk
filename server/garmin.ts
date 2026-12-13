@@ -167,8 +167,8 @@ export async function garminEndpoint(
         return await databaseOperation(db, async () => {
           const linked = await one(
             db,
-            `INSERT OR IGNORE INTO garmin_connections(member_id,course_id,user_hash,credentials,linked_at)
-          SELECT m.id,m.course_id,?,?,? FROM members m JOIN garmin_oauth p ON m.id=p.member_id
+            `INSERT OR IGNORE INTO garmin_connections(member_id,course_id,user_hash,credentials,linked_at,auto_publish)
+          SELECT m.id,m.course_id,?,?,?,p.auto_publish FROM members m JOIN garmin_oauth p ON m.id=p.member_id
           WHERE p.state_hash=? AND p.verifier='' AND m.id=? AND m.active=1 AND m.user_id=? AND m.course_id=? RETURNING member_id`,
             userHash,
             credentials,
@@ -198,6 +198,19 @@ export async function garminEndpoint(
   )
     return reply({ error: "Neplatná požiadavka." }, 403);
   const body = await request.json().catch(() => null);
+  if (path === "/api/garmin/settings") {
+    if (typeof body?.autoPublish !== "boolean")
+      return reply({ error: "Vyber spôsob zverejňovania aktivít." }, 400);
+    const saved = await one(
+      db,
+      "UPDATE garmin_connections SET auto_publish=? WHERE member_id=? AND course_id=? RETURNING auto_publish",
+      Number(body.autoPublish),
+      mid,
+      cid,
+    );
+    if (!saved) return reply({ error: "Garmin už nie je pripojený." }, 409);
+    return reply({ ok: true, autoPublish: saved.auto_publish === 1 });
+  }
   if (path === "/api/garmin/dismiss") {
     const id = z.string().uuid().safeParse(body?.id);
     if (!id.success) return reply({ error: "Neplatná aktivita." }, 400);
@@ -218,17 +231,20 @@ export async function garminEndpoint(
   if (path === "/api/garmin/connect") {
     if (body?.consent !== true)
       return reply({ error: "Potvrď súhlas s načítaním aktivít." }, 400);
+    if (body.autoPublish !== undefined && typeof body.autoPublish !== "boolean")
+      return reply({ error: "Vyber spôsob zverejňovania aktivít." }, 400);
     if (link) return reply({ error: "Garmin je už pripojený." }, 409);
     const state = random(),
       verifier = random();
     await run(db, "DELETE FROM garmin_oauth WHERE expires<=?", now.getTime());
     await run(
       db,
-      "INSERT OR REPLACE INTO garmin_oauth(member_id,state_hash,verifier,expires) VALUES(?,?,?,?)",
+      "INSERT OR REPLACE INTO garmin_oauth(member_id,state_hash,verifier,expires,auto_publish) VALUES(?,?,?,?,?)",
       mid,
       digest(state),
       verifier,
       now.getTime() + 600000,
+      Number(body.autoPublish === true),
     );
     const url = new URL(authorise);
     url.search = new URLSearchParams({

@@ -5,7 +5,7 @@ Webová aplikácia pre PC aj mobil na dobrovoľnú prípravu účastníkov zimn�
 ## Ročník 2027
 
 - [Presun z Hubu na tri názvy](docs/DEPLOYMENT.md#presun-z-hubu-na-tri-názvy-vo-websupporte) obsahuje bezpečný náhľad, zálohu a návrat na pôvodnú adresu.
-- [Voliteľný Garmin Connect](docs/GARMIN.md) načíta nové aktivity ako súkromné návrhy. Po potvrdení sa objavia v denníku. Ručné zapisovanie a prepočty tempa aj rýchlosti fungujú bez integrácie.
+- [Garmin Connect](docs/GARMIN.md) môže nové aktivity zdieľať so skupinou automaticky alebo ich nechať na ručné schválenie. Voľbu zmeníš v **Ja → Garmin Connect**.
 - Nový ročník zachová aktívnych organizátorov, citáty aj definície aktivít a výziev.
 
 ## Spustenie

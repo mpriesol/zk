@@ -241,7 +241,7 @@ async function makePlan(
     "garmin_connections",
     "course_id=?",
     [cid],
-    ["member_id", "user_hash", "linked_at"],
+    ["member_id", "user_hash", "linked_at", "auto_publish"],
   );
   if (connections) {
     snapshots.push(connections);
