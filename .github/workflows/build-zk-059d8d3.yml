@@ -1,0 +1,52 @@
+name: Build ZK 059d8d3 image
+on:
+  push:
+    branches: ["build/zk-059d8d3"]
+permissions:
+  contents: read
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: 059d8d3254cc968a911c8c85688b813b5abc897a
+          persist-credentials: false
+      - name: Build the public source with the production URL prefix
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 059d8d3254cc968a911c8c85688b813b5abc897a
+          git archive --format=tar HEAD | docker build --build-arg APP_URL=https://priprava.zimnykurz.sk --label org.opencontainers.image.revision=059d8d3254cc968a911c8c85688b813b5abc897a -t cestou-zimy:059d8d3 -
+      - name: Start with temporary storage, offline, and check HTTP
+        run: |
+          set -euo pipefail
+          docker run -d --name zk-check --read-only --network none \
+            --tmpfs /tmp --tmpfs /data:uid=1000,gid=1000 --tmpfs /backups:uid=1000,gid=1000 \
+            -e APP_URL=https://priprava.zimnykurz.sk -e BACKUP_DIRECTORY=/backups \
+            -e MEDIA_DIRECTORY=/data/media -e BACKUP_SCHEDULER=off -e AUTH_MODE=password \
+            -e BETTER_AUTH_SECRET="$(openssl rand -hex 32)" cestou-zimy:059d8d3
+          for attempt in {1..30}; do
+            if docker exec zk-check node -e "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then
+              docker exec zk-check sh -ec 'grep -q "Ako povoliť upozornenia" dist/client/assets/*.js && ! grep -q "Vitaj späť\|Každú aktivitu najprv schváliš" dist/client/assets/*.js'
+              docker rm -f zk-check
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs zk-check
+          exit 1
+      - name: Export the image without any runtime data
+        run: |
+          set -euo pipefail
+          docker save cestou-zimy:059d8d3 | gzip -1 > cestou-zimy-059d8d3-amd64.tar.gz
+          sha256sum cestou-zimy-059d8d3-amd64.tar.gz | tee SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cestou-zimy-059d8d3-linux-amd64
+          path: |
+            cestou-zimy-059d8d3-amd64.tar.gz
+            SHA256SUMS
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
