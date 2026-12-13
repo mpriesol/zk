@@ -127,31 +127,23 @@ export default function GarminConnect({
             </button>
           </div>
         ) : (
-          <>
-            <label className="garmin-mode">
-              <input
-                type="checkbox"
-                checked={autoPublish}
-                disabled={busy}
-                aria-describedby={!autoPublish ? "garmin-sharing" : undefined}
-                onChange={(e) => {
-                  const checked = e.currentTarget.checked;
-                  if (connected) {
-                    void submit("settings", { autoPublish: checked });
-                  } else {
-                    setConsent(false);
-                    setInitialAutoPublish(checked);
-                  }
-                }}
-              />
-              Automaticky zdieľať nové aktivity so skupinou
-            </label>
-            {!autoPublish && (
-              <p id="garmin-sharing" className="garmin-hint">
-                Každú aktivitu najprv schváliš.
-              </p>
-            )}
-          </>
+          <label className="garmin-mode">
+            <input
+              type="checkbox"
+              checked={autoPublish}
+              disabled={busy}
+              onChange={(e) => {
+                const checked = e.currentTarget.checked;
+                if (connected) {
+                  void submit("settings", { autoPublish: checked });
+                } else {
+                  setConsent(false);
+                  setInitialAutoPublish(checked);
+                }
+              }}
+            />
+            Automaticky zdieľať nové aktivity so skupinou
+          </label>
         )}
         {!connected ? (
           <>

@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import { appPath } from "../lib/paths";
+import { isIos, isStandalone } from "./install";
+import { Modal } from "./ui";
+import { watchNotificationPermission } from "./notification-permission";
 
 type API = (action: string, data?: Record<string, unknown>) => Promise<unknown>;
 async function request(action: string, data: Record<string, unknown> = {}) {
@@ -42,6 +45,106 @@ export async function disconnectPush(api: API = request) {
   registration?.active?.postMessage({ type: "clear-notifications" });
 }
 
+function PermissionHelp({
+  onCheck,
+  compact,
+}: {
+  onCheck: (permission: NotificationPermission) => void;
+  compact: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const host = window.location.hostname;
+  const android = /Android/i.test(navigator.userAgent);
+  const standalone = isStandalone();
+  const firefox = /Firefox\//.test(navigator.userAgent);
+  const safari = /Version\/.*Safari\//.test(navigator.userAgent);
+  return (
+    <>
+      <button
+        type="button"
+        className={
+          compact ? "button secondary cz-setup-button" : "button secondary"
+        }
+        aria-haspopup="dialog"
+        onClick={() => {
+          setBlocked(false);
+          setOpen(true);
+        }}
+      >
+        Ako povoliť
+      </button>
+      {open && (
+        <Modal title="Ako povoliť upozornenia" onClose={() => setOpen(false)}>
+          <ol className="cz-steps">
+            {isIos() ? (
+              <li>
+                V nastaveniach otvor <strong>Hlásenia → Cestou Zimy</strong> a
+                povoľ hlásenia.
+              </li>
+            ) : android ? (
+              <>
+                {standalone && (
+                  <li>
+                    Podrž ikonu appky. V časti{" "}
+                    <strong>Informácie o aplikácii → Upozornenia</strong> ich
+                    povoľ.
+                  </li>
+                )}
+                <li>
+                  {standalone && (
+                    <>
+                      Ak sú stále blokované, otvor <strong>{host}</strong> v
+                      prehliadači.{" "}
+                    </>
+                  )}
+                  Pri adrese otvor{" "}
+                  <strong>Ovládacie prvky webu → Povolenia</strong> a povoľ
+                  upozornenia.
+                </li>
+              </>
+            ) : firefox ? (
+              <li>
+                Pri adrese klikni na ikonu povolení. Krížikom zruš blokovanie
+                upozornení pre <strong>{host}</strong>.
+              </li>
+            ) : safari ? (
+              <li>
+                V Safari otvor{" "}
+                <strong>Nastavenia → Webové stránky → Hlásenia</strong> a pre{" "}
+                {host} vyber <strong>Povoliť</strong>.
+              </li>
+            ) : (
+              <li>
+                V prehliadači otvor <strong>{host}</strong> a pri adrese vyber{" "}
+                <strong>Nastavenia webu → Upozornenia → Povoliť</strong>.
+              </li>
+            )}
+            <li>
+              Po návrate do appky klepni na <strong>Zapnúť</strong>, ak sa
+              zobrazí.
+            </li>
+          </ol>
+          {blocked && <p role="status">Upozornenia sú stále zablokované.</p>}
+          <div className="form-actions">
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => {
+                const current = Notification.permission;
+                setBlocked(current === "denied");
+                onCheck(current);
+              }}
+            >
+              Overiť znova
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
 export default function PushSettings({
   publicKey,
   configured,
@@ -69,13 +172,7 @@ export default function PushSettings({
 
   useEffect(() => {
     let disposed = false;
-    const ios =
-      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    const standalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (navigator as Navigator & { standalone?: boolean }).standalone === true;
-    setNeedsInstall(ios && !standalone);
+    setNeedsInstall(isIos() && !isStandalone());
     const canPush =
       window.isSecureContext &&
       "serviceWorker" in navigator &&
@@ -86,7 +183,7 @@ export default function PushSettings({
       setChecking(false);
       return;
     }
-    setPermission(Notification.permission);
+    const stopWatching = watchNotificationPermission(setPermission);
     const changed = () => {
       setEnabled(false);
       setHasSubscription(false);
@@ -103,38 +200,68 @@ export default function PushSettings({
           updateViaCache: "none",
         });
         await navigator.serviceWorker.ready;
-        const subscription = await reg.pushManager.getSubscription();
-        if (disposed) return;
-        setRegistration(reg);
-        setHasSubscription(!!subscription);
-        if (subscription) {
-          const status = await request("pushStatus", {
-            endpoint: subscription.endpoint,
-          });
-          if (!disposed) {
-            setEnabled(status.subscribed === true);
-            if (status.reenrollRequired === true)
-              setNotice(
-                "Adresa aplikácie sa zmenila. Upozornenia na tomto zariadení treba znova zapnúť.",
-              );
-          }
-        }
+        if (!disposed) setRegistration(reg);
       } catch (cause) {
-        if (!disposed)
+        if (!disposed) {
           setError(
             cause instanceof Error
               ? cause.message
               : "Stav upozornení sa nepodarilo overiť.",
           );
+          setChecking(false);
+        }
+      }
+    })();
+    return () => {
+      disposed = true;
+      stopWatching();
+      navigator.serviceWorker.removeEventListener("message", onMessage);
+    };
+  }, []);
+
+  // A permission alone does not confirm a subscription for the signed-in member.
+  useEffect(() => {
+    if (!registration || busy) return;
+    if (permission !== "granted") {
+      setNotice("");
+      setChecking(false);
+      setEnabled(false);
+      setHasSubscription(false);
+      return;
+    }
+    let disposed = false;
+    setChecking(true);
+    (async () => {
+      try {
+        const subscription = await registration.pushManager.getSubscription();
+        if (disposed) return;
+        setHasSubscription(!!subscription);
+        const status = subscription
+          ? await request("pushStatus", { endpoint: subscription.endpoint })
+          : null;
+        if (disposed) return;
+        setEnabled(status?.subscribed === true);
+        if (status?.reenrollRequired === true)
+          setNotice(
+            "Adresa aplikácie sa zmenila. Upozornenia na tomto zariadení treba znova zapnúť.",
+          );
+      } catch (cause) {
+        if (!disposed) {
+          setEnabled(false);
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Stav upozornení sa nepodarilo overiť.",
+          );
+        }
       } finally {
         if (!disposed) setChecking(false);
       }
     })();
     return () => {
       disposed = true;
-      navigator.serviceWorker.removeEventListener("message", onMessage);
     };
-  }, []);
+  }, [registration, permission, busy]);
 
   async function subscribe() {
     setError("");
@@ -161,12 +288,7 @@ export default function PushSettings({
           ? "granted"
           : await Notification.requestPermission();
       setPermission(granted);
-      if (granted !== "granted") {
-        setNotice(
-          "Upozornenia zostali vypnuté. Správy nájdeš aj naďalej v aplikácii.",
-        );
-        return;
-      }
+      if (granted !== "granted") return;
       let subscription = await registration.pushManager.getSubscription();
       if (!subscription) {
         subscription = await registration.pushManager.subscribe({
@@ -214,9 +336,14 @@ export default function PushSettings({
       setBusy(false);
     }
   }
+  const blocked = supported && !needsInstall && permission === "denied";
+  const active = permission === "granted" && enabled;
+  const canEnable =
+    supported && !needsInstall && configured && !!publicKey && !blocked;
+  const help = blocked && (
+    <PermissionHelp compact={compact} onCheck={setPermission} />
+  );
   if (compact) {
-    const canEnable =
-      supported && !needsInstall && configured && permission !== "denied";
     return (
       <div className="cz-setup-row">
         <span>
@@ -224,12 +351,12 @@ export default function PushSettings({
           <small>
             {checking
               ? "Overujem…"
-              : enabled
+              : active
                 ? "Zapnuté na tomto zariadení"
                 : needsInstall
                   ? "Na iPhone najprv pridaj appku na plochu"
                   : permission === "denied"
-                    ? "Zablokované v nastaveniach prehliadača"
+                    ? "Zablokované"
                     : !configured
                       ? "Organizátor ich ešte nezapol"
                       : !supported
@@ -242,7 +369,9 @@ export default function PushSettings({
             </small>
           )}
         </span>
-        {enabled ? (
+        {blocked ? (
+          help
+        ) : active ? (
           <span className="cz-setup-ok" aria-hidden="true">
             ✓
           </span>
@@ -292,33 +421,23 @@ export default function PushSettings({
               najprv doplniť serverové kľúče.
             </p>
           )}
-          {permission === "denied" && (
-            <p>
-              Upozornenia si v prehliadači zablokoval. Ak zmeníš názor, povoľ
-              ich v nastaveniach tejto stránky; ďalšie systémové otázky ti
-              nezobrazíme.
-            </p>
-          )}
-          {enabled && (
+          {help}
+          {active && (
             <p>
               <strong>Zapnuté pre toto zariadenie.</strong> Prijatie
               poskytovateľom neznamená garantované doručenie ani prečítanie.
             </p>
           )}
-          {supported &&
-            !needsInstall &&
-            configured &&
-            permission !== "denied" &&
-            !enabled && (
-              <button
-                type="button"
-                onClick={subscribe}
-                disabled={busy || !registration}
-              >
-                {busy ? "Zapínam…" : "Zapnúť upozornenia"}
-              </button>
-            )}
-          {(enabled || hasSubscription) && (
+          {canEnable && !active && (
+            <button
+              type="button"
+              onClick={subscribe}
+              disabled={busy || !registration}
+            >
+              {busy ? "Zapínam…" : "Zapnúť upozornenia"}
+            </button>
+          )}
+          {(active || (permission === "granted" && hasSubscription)) && (
             <button
               type="button"
               className="button-secondary"
@@ -335,7 +454,7 @@ export default function PushSettings({
           {error}
         </p>
       )}
-      {notice && <p role="status">{notice}</p>}
+      {!blocked && notice && <p role="status">{notice}</p>}
       <details>
         <summary>Ako pridať aplikáciu na plochu</summary>
         <p>

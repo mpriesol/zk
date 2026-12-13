@@ -2,6 +2,8 @@
 
 Web push je dobrovoľný kanál. Centrum oznámení je hlavný zdroj správ a nevyžaduje povolenie prehliadača. Zapnutie sa vykoná iba po kliknutí na tlačidlo. Zamietnutie nespustí ďalší automatický dialóg.
 
+Ak sú upozornenia zablokované, v **Ja → Upozornenia → Ako povoliť** sa zobrazí krátky návod pre dané zariadenie. Po návrate z nastavení alebo po klepnutí na **Overiť znova** appka prečíta aktuálne povolenie. Ak už platný odber existuje, overí ho na serveri. Pri obnovení pôvodného stavu môže prehliadač znovu zobraziť výzvu po klepnutí na **Zapnúť**. Ak už používateľ udelil povolenie, to isté tlačidlo prihlási zariadenie bez ďalšej výzvy.
+
 ## Konfigurácia
 
 Server potrebuje `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` a `VAPID_SUBJECT` (`mailto:...` kontakt organizátora alebo HTTPS kontaktná stránka). Public key je jediný kľúč, ktorý môže dostať klient. Používa sa balík `@block65/webcrypto-web-push` v2 s Web Crypto, RFC 8291 `aes128gcm` a RFC 8292 VAPID. Nevyvíjame vlastnú kryptografiu. Privátny kľúč patrí do runtime secrets a nesmie byť v Gite.
