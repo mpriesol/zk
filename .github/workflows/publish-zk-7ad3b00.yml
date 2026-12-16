@@ -1,0 +1,74 @@
+name: Verify and release the ZK 7ad3b00 Docker image
+on:
+  push:
+    branches: ["release/zk-7ad3b00"]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify the pinned installer and image from run 49866697266
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/mpriesol/zk/actions/artifacts/17032156892/zip > image.zip
+          echo 'f2857cd0ef2140ac0556a7d156b86d977766d7643efadf9b3df275d3aff1f578  image.zip' | sha256sum -c -
+          unzip -p image.zip cestou-zimy-7ad3b00-amd64.tar.gz > image.tar.gz
+          echo '09c1ceb771440e22661dd4bb95b599d74d5a0387d27187d065953040271e946c  image.tar.gz' | sha256sum -c -
+          echo 'ad05598b270d8703adc540339f84dc3654df3baff49c93d2516270e4e4c6b10f  deploy/nasad-zk.sh' | sha256sum -c -
+      - name: Check backup, upgrade and repeat on an isolated runner with empty test data
+        run: |
+          set -euo pipefail
+          docker image load -i image.tar.gz
+          printf 'FROM cestou-zimy:7ad3b00\nLABEL org.opencontainers.image.revision=fixture\n' | docker build -t cestou-zimy:local -
+          docker network create inventory-hub-net
+          sudo install -d -m 0750 /opt/cestou-zimy
+          sudo install -d -o 1000 -g 1000 -m 0750 /srv/cestou-zimy-backups
+          sudo install -m 0644 docker-compose.yml /opt/cestou-zimy/
+          sudo install -m 0600 /dev/null /opt/cestou-zimy/zk.env
+          printf 'APP_URL=https://priprava.zimnykurz.sk\nAUTH_MODE=password\nBACKUP_SCHEDULER=off\nBETTER_AUTH_SECRET=%s\n' "$(openssl rand -hex 32)" | sudo tee /opt/cestou-zimy/zk.env >/dev/null
+          (cd / && sudo docker compose --env-file /opt/cestou-zimy/zk.env -p cestou-zimy -f /opt/cestou-zimy/docker-compose.yml up -d --no-build --pull never --wait --wait-timeout 90 zk-app)
+          sudo bash deploy/nasad-zk.sh image.tar.gz
+          sudo bash deploy/nasad-zk.sh image.tar.gz
+          test "$(docker inspect -f '{{.State.Health.Status}}' cestou-zimy-zk-app-1)" = healthy
+          test "$(docker inspect -f '{{.Image}}' cestou-zimy-zk-app-1)" = "$(docker image inspect -f '{{.Id}}' cestou-zimy:7ad3b00)"
+  release:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Publish just the verified public image and installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/mpriesol/zk/actions/artifacts/17032156892/zip > image.zip
+          echo 'f2857cd0ef2140ac0556a7d156b86d977766d7643efadf9b3df275d3aff1f578  image.zip' | sha256sum -c -
+          unzip -p image.zip cestou-zimy-7ad3b00-amd64.tar.gz > cestou-zimy-7ad3b00-amd64.tar.gz
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/mpriesol/zk/contents/deploy/nasad-zk.sh?ref=$GITHUB_SHA" > nasad-zk.sh
+          printf '%s\n' '09c1ceb771440e22661dd4bb95b599d74d5a0387d27187d065953040271e946c  cestou-zimy-7ad3b00-amd64.tar.gz' 'ad05598b270d8703adc540339f84dc3654df3baff49c93d2516270e4e4c6b10f  nasad-zk.sh' > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          gh release create zk-7ad3b00 -R mpriesol/zk --prerelease --latest=false \
+            --target 7ad3b0042c3d33f9455e2772b9b9c1c5990e7110 \
+            --title "Cestou Zimy 2027 · 7ad3b00" \
+            --notes "Získané drahokamy pri účastníkoch v prehľade a pri zapísaných aktivitách. Docker obraz pre Linux amd64 používa koreňovú adresu webu. Skript nasad-zk.sh je určený pre existujúcu inštaláciu ZK s Docker Compose." \
+            cestou-zimy-7ad3b00-amd64.tar.gz nasad-zk.sh SHA256SUMS
+      - name: Verify anonymous HTTPS download from the public release
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d)"
+          for file in nasad-zk.sh cestou-zimy-7ad3b00-amd64.tar.gz; do
+            curl --proto '=https' --proto-redir '=https' -fLSs --retry 4 --retry-all-errors "https://github.com/mpriesol/zk/releases/download/zk-7ad3b00/$file" -o "$file"
+          done
+          sha256sum -c "$GITHUB_WORKSPACE/SHA256SUMS"
