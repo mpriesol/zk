@@ -18,6 +18,7 @@ import { Avatar, SportIcon, fmt, add, Modal, type Action } from "./ui";
 import { usePreference } from "./preferences";
 import { CalendarControls } from "./ActivityCalendar";
 import AwardArt from "./AwardArt";
+import DiamondCount, { useDiamondCounts } from "./DiamondCount";
 import ColdPanel from "./ColdPanel";
 import Feed, { plural } from "./Feed";
 import Stats from "./Stats";
@@ -155,7 +156,10 @@ export function MemberDetail({
             </span>
           )}
           <span>
-            <strong>{member.nickname}</strong>
+            <span className="cz-member-name">
+              <strong>{member.nickname}</strong>
+              <DiamondCount count={awards.length} />
+            </span>
             <small>
               {member.id === state.me.id
                 ? "Tvoja príprava"
@@ -268,6 +272,7 @@ export default function Overview({
   allowModeration?: boolean;
 }) {
   const key = `${state.course.id}-${state.me.id}`;
+  const diamondCounts = useDiamondCounts(state.awards);
   const [range, setRange] = usePreference<CalendarRange>(
     `cz-group-range-${key}`,
     "week",
@@ -439,9 +444,12 @@ export default function Overview({
                   imageUrl={member.avatarUrl}
                   size="small"
                 />
-                <span>
-                  {member.nickname}
-                  {member.id === state.me.id && <small> · ty</small>}
+                <span className="cz-person-summary">
+                  <span className="cz-person-nickname" title={member.nickname}>
+                    {member.nickname}
+                    {member.id === state.me.id && <small> · ty</small>}
+                  </span>
+                  <DiamondCount count={diamondCounts.get(member.id) || 0} />
                 </span>
               </button>
             ))}
@@ -554,9 +562,15 @@ export default function Overview({
                     imageUrl={member.avatarUrl}
                     size="small"
                   />
-                  <span>
-                    {member.nickname}
-                    {member.id === state.me.id && <small> · ty</small>}
+                  <span className="cz-person-summary">
+                    <span
+                      className="cz-person-nickname"
+                      title={member.nickname}
+                    >
+                      {member.nickname}
+                      {member.id === state.me.id && <small> · ty</small>}
+                    </span>
+                    <DiamondCount count={diamondCounts.get(member.id) || 0} />
                   </span>
                 </span>
                 <span

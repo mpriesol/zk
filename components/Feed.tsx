@@ -8,21 +8,61 @@ import {
   Trash2,
   Send,
   SlidersHorizontal,
+  ChevronDown,
 } from "lucide-react";
 import type { Activity, AppState, Comment } from "../lib/types";
 import { Avatar, SportIcon, fmt, add, Empty, Modal, type Action } from "./ui";
+import DiamondCount, { useDiamondCounts } from "./DiamondCount";
 import "./media.css";
+import "./activity-metrics.css";
+import { activityMetrics, type Metric } from "../lib/activity-metrics";
+export { formatMinutes } from "../lib/activity-metrics";
 
 /** Slovak plural: 1 komentár, 2–4 komentáre, 0 a 5+ komentárov. */
 export function plural(n: number, one: string, few: string, many: string) {
   return n === 1 ? one : n >= 2 && n <= 4 ? few : many;
 }
-export function formatMinutes(minutes: number) {
-  if (minutes < 60) return `${minutes.toLocaleString("sk-SK")} min`;
-  const h = Math.floor(minutes / 60),
-    m = Math.round(minutes - h * 60);
-  return m ? `${h} h ${m} min` : `${h} h`;
+function MetricValues({ values }: { values: Metric[] }) {
+  return values.map(({ label, value, unknown }) => (
+    <span className="cz-metric" key={label}>
+      <small>{label}</small>
+      <strong className={unknown ? "unknown" : ""}>{value}</strong>
+    </span>
+  ));
 }
+
+function ActivityMetrics({
+  activity,
+  own,
+  showDetails,
+}: {
+  activity: Activity;
+  own: boolean;
+  showDetails: boolean;
+}) {
+  const { summary, details } = activityMetrics(activity, own);
+  if (!summary.length) return null;
+  const stats = <MetricValues values={summary} />;
+  return (
+    <>
+      {details.length > 0 ? (
+        <details className="cz-metric-panel" open={showDetails}>
+          <summary className="cz-stats cz-activity-stats">
+            {stats}
+            <span className="sr-only">Podrobnosti aktivity</span>
+            <ChevronDown aria-hidden="true" size={16} />
+          </summary>
+          <div className="cz-stats cz-activity-stats extras">
+            <MetricValues values={details} />
+          </div>
+        </details>
+      ) : (
+        <div className="cz-stats cz-activity-stats">{stats}</div>
+      )}
+    </>
+  );
+}
+
 /** "Dnes", "Včera" or "piatok 20. 11." for day dividers. */
 export function dayLabel(date: string, today: string) {
   if (date === today) return "Dnes";
@@ -56,20 +96,24 @@ function supportText(ids: string[], state: AppState) {
 export function FeedCard({
   activity: a,
   state,
+  diamondCount,
   onEdit,
   onAction,
   allowModeration,
   onPerson,
   expanded = false,
+  showMetrics = false,
   focused = false,
 }: {
   activity: Activity;
   state: AppState;
+  diamondCount: number;
   onEdit: (a: Activity) => void;
   onAction: Action;
   allowModeration: boolean;
   onPerson?: (memberId: string) => void;
   expanded?: boolean;
+  showMetrics?: boolean;
   /** Opened from a notification: scroll here, highlight, show the discussion. */
   focused?: boolean;
 }) {
@@ -150,14 +194,21 @@ export function FeedCard({
           className="cz-person"
           onClick={() => onPerson?.(a.memberId)}
           disabled={!onPerson}
-          aria-label={onPerson ? `Príprava: ${name}` : undefined}
+          aria-label={
+            onPerson
+              ? `Príprava: ${name}, získané diamanty za celú prípravu: ${diamondCount}`
+              : undefined
+          }
         >
           <Avatar name={name} imageUrl={avatarFor(a.memberId)} />
           <span>
-            <strong>
-              {name}
-              {own && <small> · ty</small>}
-            </strong>
+            <span className="cz-person-title">
+              <strong title={name}>
+                {name}
+                {own && <small> · ty</small>}
+              </strong>
+              <DiamondCount count={diamondCount} />
+            </span>
             <small>
               {a.typeName} · {shortDay(a.date, state.today)}
             </small>
@@ -199,24 +250,10 @@ export function FeedCard({
           </details>
         )}
       </header>
-      {(a.minutes !== null || a.distance !== null || a.group !== "task") && (
-        <div className="cz-stats">
-          {a.group !== "task" && (
-            <div>
-              <small>Čas</small>
-              <strong className={a.minutes === null ? "unknown" : ""}>
-                {a.minutes === null ? "neuvedený" : formatMinutes(a.minutes)}
-              </strong>
-            </div>
-          )}
-          {a.distance !== null && (
-            <div>
-              <small>Vzdialenosť</small>
-              <strong>{a.distance.toLocaleString("sk-SK")} km</strong>
-            </div>
-          )}
-        </div>
+      {a.fromGarmin && (
+        <small className="cz-data-source">{a.garminSource ?? "Garmin"}</small>
       )}
+      <ActivityMetrics activity={a} own={own} showDetails={showMetrics} />
       {a.note && (
         <div className="cz-note">
           <p className={`pre-wrap ${noteIsLong && !longNote ? "clamped" : ""}`}>
@@ -496,6 +533,7 @@ export default function Feed({
     [to, setTo] = useState(""),
     [filtersOpen, setFiltersOpen] = useState(false),
     [limit, setLimit] = useState(PAGE);
+  const diamondCounts = useDiamondCounts(state.awards);
   const visible = useMemo(
     () =>
       activities
@@ -529,11 +567,13 @@ export default function Feed({
       key={a.id}
       activity={a}
       state={state}
+      diamondCount={diamondCounts.get(a.memberId) || 0}
       onEdit={onEdit}
       onAction={onAction}
       allowModeration={allowModeration}
       onPerson={onPerson}
       focused={a.id === focusId}
+      showMetrics={!stream && activities.length === 1}
     />
   );
   const tools = (

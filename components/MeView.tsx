@@ -11,7 +11,8 @@ import {
   Sparkles,
   UserRound,
 } from "lucide-react";
-import type { Activity, AppState } from "../lib/types";
+import GarminConnect from "./GarminConnect";
+import type { Activity, AppState, GarminDraft } from "../lib/types";
 import { summarize } from "../lib/gamification";
 import {
   calendarBounds,
@@ -21,7 +22,8 @@ import {
 import { Avatar, SportIcon, fmt, add, monday, Modal, type Action } from "./ui";
 import { usePreference } from "./preferences";
 import ActivityCalendar, { CalendarControls } from "./ActivityCalendar";
-import Feed, { formatMinutes, plural } from "./Feed";
+import Feed, { plural } from "./Feed";
+import { activityMetrics } from "../lib/activity-metrics";
 import Stats from "./Stats";
 import { DayIcons, DayMarks } from "./Overview";
 import AppSetup from "./AppSetup";
@@ -97,7 +99,9 @@ function MyWeek({
           </small>
         </div>
         <div>
-          <strong>{summary.minutes === null ? "—" : summary.minutes}</strong>
+          <strong>
+            {summary.minutes === null ? "—" : Math.round(summary.minutes)}
+          </strong>
           <small>minút</small>
         </div>
         <div>
@@ -178,13 +182,15 @@ function MyWeek({
             aria-label={chart
               .map(
                 (entry) =>
-                  `${fmt(entry.date)}: ${entry.value ?? "trvanie neuvedené"}${entry.value === null ? "" : range === "week" ? " minút" : " dní"}`,
+                  `${fmt(entry.date)}: ${entry.value == null ? "trvanie neuvedené" : Math.round(entry.value)}${entry.value === null ? "" : range === "week" ? " minút" : " dní"}`,
               )
               .join("; ")}
           >
             {chart.map((entry) => (
               <div key={entry.date}>
-                <strong>{entry.value ?? "—"}</strong>
+                <strong>
+                  {entry.value == null ? "—" : Math.round(entry.value)}
+                </strong>
                 <i
                   style={{
                     height: `${5 + ((entry.value || 0) / chartMaximum) * 35}px`,
@@ -212,6 +218,8 @@ export default function MeView({
   onAction,
   onEdit,
   onDay,
+  onImport,
+  onRefresh,
   onNavigate,
   onLogout,
   isAdmin,
@@ -220,6 +228,8 @@ export default function MeView({
   onAction: Action;
   onEdit: (a: Activity) => void;
   onDay: (day: string) => void;
+  onImport?: (draft: GarminDraft) => void;
+  onRefresh?: () => Promise<void>;
   onNavigate: (view: string) => void;
   onLogout: () => void;
   isAdmin: boolean;
@@ -262,6 +272,14 @@ export default function MeView({
         </span>
         <ChevronRight size={20} aria-hidden="true" />
       </button>
+      {state.garmin && onImport && onRefresh && (
+        <GarminConnect
+          key={state.me.id}
+          state={state}
+          onImport={onImport}
+          onRefresh={onRefresh}
+        />
+      )}
       <AppSetup state={state} />
       <MyWeek state={state} onDay={onDay} />
       <h2 className="cz-section-title">Moje zápisy</h2>
@@ -286,15 +304,17 @@ export default function MeView({
               </span>
               <span>
                 <strong>{a.typeName}</strong>
-                {a.minutes !== null && ` · ${formatMinutes(a.minutes)}`}
-                {a.distance !== null &&
-                  ` · ${a.distance.toLocaleString("sk-SK")} km`}
+                {activityMetrics(a, true)
+                  .summary.filter((metric) => !metric.unknown)
+                  .map((metric) => " · " + metric.value)
+                  .join("")}
                 <small>
                   {fmt(a.date, {
                     weekday: "short",
                     day: "numeric",
                     month: "numeric",
                   })}
+                  {a.fromGarmin && " · " + (a.garminSource ?? "Garmin")}
                   {support > 0 &&
                     ` · ${support} ${plural(support, "podpora", "podpory", "podpôr")}`}
                   {comments > 0 &&

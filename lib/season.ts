@@ -38,6 +38,12 @@ type Snapshot = {
 interface Plan {
   proposedCourse: Course;
   preserveParticipants: boolean;
+  retained: {
+    organizers: string[];
+    mottos: number;
+    activityTypes: number;
+    challenges: number;
+  };
   counts: Record<string, number>;
   snapshots: Snapshot[];
   deletes: { table: string; where: string; params: unknown[] }[];
@@ -172,18 +178,28 @@ async function makePlan(
         deletes.push({ table, where, params });
       }
     }
+    return s?.count ?? 0;
   };
   // Capture retained configuration too: a concurrent edit invalidates the preview.
   await add("courses", "id=?", [cid]);
-  for (const table of [
-    "rules",
-    "challenges",
-    "activity_types",
-    "personal_award_definitions",
-    "mottos",
-    "members",
-  ])
+  for (const table of ["rules", "personal_award_definitions", "members"])
     await add(table, "course_id=?", [cid]);
+  // Only a prior membership change can exclude an active organizer. The
+  // client cannot turn off this protection, even with a hand-written request.
+  const protectedWhere =
+    "course_id=? AND (id=? OR (role='admin' AND active=1))";
+  const organizers = await rows<{ nickname: string }>(
+    db,
+    `SELECT nickname FROM members WHERE ${protectedWhere} ORDER BY nickname,id`,
+    cid,
+    me.id,
+  );
+  const retained = {
+    organizers: organizers.map((m) => m.nickname),
+    mottos: await add("mottos", "course_id=?", [cid]),
+    activityTypes: await add("activity_types", "course_id=?", [cid]),
+    challenges: await add("challenges", "course_id=?", [cid]),
+  };
   await add(
     "comments",
     "activity_id IN (SELECT id FROM activities WHERE course_id=?)",
@@ -217,10 +233,34 @@ async function makePlan(
     "audit",
   ])
     await add(table, "course_id=?", [cid], true);
-  const membershipWhere = preserveParticipants
-    ? "course_id=? AND 0"
-    : "course_id=? AND id<>?";
-  const membershipParams = preserveParticipants ? [cid] : [cid, me.id];
+  // The season trigger removes these links and cascades to drafts, including
+  // for retained members. Never copy credentials into a preview. A null
+  // summary is just a deduplication marker, not a pending training session.
+  const connections = await snapshot(
+    db,
+    "garmin_connections",
+    "course_id=?",
+    [cid],
+    ["member_id", "user_hash", "linked_at", "auto_publish"],
+  );
+  if (connections) {
+    snapshots.push(connections);
+    counts.garmin_connections = connections.count;
+    counts.garmin_drafts = await add(
+      "garmin_drafts",
+      "summary IS NOT NULL AND member_id IN (SELECT member_id FROM garmin_connections WHERE course_id=?)",
+      [cid],
+    );
+  }
+  // Use the same set for the preview, dependent records and membership
+  // deletion. Email invitations can still have a NULL user_id.
+  const outsideOrganizers = (column: "id" | "member_id" | "user_id") => {
+    if (preserveParticipants) return "0";
+    const key = column === "user_id" ? "user_id" : "id";
+    return `${column} NOT IN (SELECT ${key} FROM members WHERE ${protectedWhere} AND ${key} IS NOT NULL)`;
+  };
+  const membershipWhere = `course_id=? AND ${outsideOrganizers("id")}`;
+  const membershipParams = preserveParticipants ? [cid] : [cid, cid, me.id];
   const removals = await rows(
     db,
     `SELECT id,user_id FROM members WHERE ${membershipWhere}`,
@@ -229,48 +269,35 @@ async function makePlan(
   counts.removedMemberships = removals.length;
   await add(
     "membership_requests",
-    preserveParticipants
-      ? "course_id=? AND 0"
-      : "course_id=? AND user_id<>COALESCE(?, '')",
-    preserveParticipants ? [cid] : [cid, me.userId],
+    `course_id=? AND ${outsideOrganizers("user_id")}`,
+    membershipParams,
     true,
   );
   await add(
     "subscriptions",
-    preserveParticipants ? "course_id=? AND 0" : "course_id=? AND member_id<>?",
-    preserveParticipants ? [cid] : [cid, me.id],
+    `course_id=? AND ${outsideOrganizers("member_id")}`,
+    membershipParams,
     true,
   );
   if (await tableExists(db, "media")) {
-    // Template imagery is configuration, not old participant history.
+    // Clear everyone's activity images, including the organizers' photos.
+    const removeOwner = outsideOrganizers("member_id");
     await add(
       "media",
-      preserveParticipants
-        ? "course_id=? AND kind='activity'"
-        : "course_id=? AND kind<>'award'",
-      [cid],
+      `course_id=? AND (kind='activity' OR (kind='avatar' AND ${removeOwner}))`,
+      membershipParams,
       true,
     );
-    counts.retainedTemplateImages = Number(
-      (
-        await one(
-          db,
-          "SELECT COUNT(*) count FROM media WHERE course_id=? AND kind='award'",
-          cid,
-        )
-      ).count,
+    counts.retainedTemplateImages = await add(
+      "media",
+      "course_id=? AND kind='award'",
+      [cid],
     );
-    counts.retainedAvatars = preserveParticipants
-      ? Number(
-          (
-            await one(
-              db,
-              "SELECT COUNT(*) count FROM media WHERE course_id=? AND kind='avatar'",
-              cid,
-            )
-          ).count,
-        )
-      : 0;
+    counts.retainedAvatars = await add(
+      "media",
+      `course_id=? AND kind='avatar' AND NOT (${removeOwner})`,
+      membershipParams,
+    );
   }
   const userIds = [
     ...new Set(removals.map((r) => r.user_id).filter(Boolean)),
@@ -309,7 +336,7 @@ async function makePlan(
   }
   counts.removedAccounts = accountIds.length;
   counts.preservedSharedAccounts = shared;
-  // Membership deletion runs after dependent records; acting organizer survives.
+  // Membership deletion runs after dependent records.
   deletes.push({
     table: "members",
     where: membershipWhere,
@@ -321,6 +348,7 @@ async function makePlan(
       JSON.stringify({
         today,
         preserveParticipants,
+        retained,
         proposedCourse: { ...proposedCourse, preparationStartedAt: undefined },
         snapshots: snapshots.map((s) => [s.table, s.sql, s.params, s.json]),
         accountIds,
@@ -330,6 +358,7 @@ async function makePlan(
   return {
     proposedCourse,
     preserveParticipants,
+    retained,
     counts,
     snapshots,
     deletes,
@@ -371,7 +400,9 @@ export async function preparationAction(
       previewId,
       course.id,
       me.id,
-      JSON.stringify({ settings, plan }),
+      // Recompute the plan at confirmation. Avoid persisting a second copy
+      // of private history and account snapshots for every preview.
+      JSON.stringify({ settings }),
       plan.fingerprint,
       expiresAt,
     );
@@ -380,12 +411,13 @@ export async function preparationAction(
       expiresAt,
       confirmation: CONFIRMATION,
       counts: plan.counts,
+      retained: plan.retained,
       preserveParticipants: plan.preserveParticipants,
       proposedCourse: plan.proposedCourse,
       backupRequired: true,
       backupAvailable: !!hooks.beforePreparationStart,
       warning:
-        "Potvrdením spustenia sa ihneď vymažú všetky doterajšie údaje tejto prípravy uvedené v náhľade, aj keď je začiatok nastavený na budúci dátum. Tvoje prihlásenie zostane. Nastavenia, pravidlá, šablóny ocenení, ich obrázky a knižnica citátov zostanú zachované.",
+        "Potvrdením sa uvedené údaje vymažú ihneď, aj keď je začiatok prípravy v budúcnosti. Vymažú sa aj zápisy a odmeny organizátorov.",
     };
   }
   const preview = await one(
@@ -549,6 +581,7 @@ export async function preparationAction(
         JSON.stringify({
           counts: plan.counts,
           backupId,
+          retainedOrganizers: plan.retained.organizers.length,
           preserveParticipants: plan.preserveParticipants,
           startDate: plan.proposedCourse.startDate,
           endDate: plan.proposedCourse.endDate,

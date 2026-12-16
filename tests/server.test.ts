@@ -1652,3 +1652,87 @@ test("all CSV datasets stay inside the selected course, including linked comment
     assert.ok(!csv.includes(message.id), dataset);
   }
 });
+
+test("activity measurements survive edits, with heart rate visible only to the author", async (t) => {
+  const f = await fixture(t);
+  const run = (await f.getState(alice)).types.find((t) =>
+    t.id.endsWith("-run"),
+  )!;
+  const a = await f.activity(alice, {
+    typeId: run.id,
+    minutes: 1799 / 60,
+    distance: 8.123,
+    elevationGain: 185.5,
+    averageHeartRate: 173,
+    paceSeconds: 999,
+  });
+  assert.equal(a.minutes, 1799 / 60);
+  assert.equal(a.averageHeartRate, 173);
+  assert.equal(a.elevationGain, 185.5);
+  assert.equal(a.paceSeconds, null);
+  for (const user of [bob, admin]) {
+    const visible = (await f.getState(user)).activities.find(
+      (item) => item.id === a.id,
+    )!;
+    assert.equal(visible.elevationGain, 185.5);
+    assert.equal("averageHeartRate" in visible, false);
+  }
+  assert.doesNotMatch(
+    JSON.stringify(await f.ok(admin, "/api/admin")),
+    /average_heart_rate|averageHeartRate/,
+  );
+  const csv = await (await f.request(admin, "/api/export.csv")).text();
+  assert.doesNotMatch(csv, /average_heart_rate|averageHeartRate|[;,]173[;,]/);
+  const edit = {
+    id: a.id,
+    typeId: run.id,
+    idempotencyKey: "manual",
+    date: a.date,
+    minutes: null,
+    distance: null,
+  };
+  await f.call(alice, "saveActivity", { ...edit, paceSeconds: 330 });
+  const edited = (await f.getState(alice)).activities[0];
+  assert.equal(edited.paceSeconds, 330);
+  assert.equal(edited.averageHeartRate, 173);
+  assert.equal(edited.elevationGain, 185.5);
+  const bike = (await f.getState(alice)).types.find((t) =>
+    t.id.endsWith("-bike"),
+  )!;
+  await f.call(alice, "saveActivity", {
+    ...edit,
+    typeId: bike.id,
+    speedKmh: 20.5,
+    averageHeartRate: null,
+    elevationGain: 0,
+  });
+  const updated = (await f.getState(alice)).activities[0];
+  assert.equal(updated.speedKmh, 20.5);
+  assert.equal(updated.paceSeconds, null);
+  assert.equal(updated.elevationGain, 0);
+  assert.equal(updated.averageHeartRate, null);
+});
+
+test("invalid or forged extra measurements do not reach the database", async (t) => {
+  const f = await fixture(t);
+  for (const data of [
+    { averageHeartRate: 0 },
+    { averageHeartRate: 300.5 },
+    { averageHeartRate: 173.5 },
+    { elevationGain: -1 },
+    { elevationGain: 100001 },
+    { speedKmh: -10 },
+    { paceSeconds: 0 },
+    { paceSeconds: "6:30" },
+  ]) {
+    const response = await f.request(alice, "/api/action", {
+      action: "saveActivity",
+      idempotencyKey: crypto.randomUUID(),
+      typeId: f.foot.id,
+      date: "2026-10-20",
+      ...data,
+    });
+    assert.equal(response.status, 400, JSON.stringify(data));
+  }
+  assert.equal((await f.getState(alice)).activities.length, 0);
+});

@@ -177,7 +177,7 @@ export default function Login({ onSuccess }: { onSuccess: () => void }) {
   const isPassword =
     screen === "login" || screen === "register" || screen === "reset";
   const headings: Record<Screen, string> = {
-    login: "Vitaj späť.",
+    login: "Vitaj.",
     register: "Vytvor si svoj účet.",
     email: "Prihlásenie e-mailom.",
     code: "Pozri sa do svojej schránky.",

@@ -4,8 +4,11 @@
 # Replace the old Hub /zk handler with Caddyfile.zk.redirect after switching APP_URL.
 priprava.zimnykurz.sk {
     encode zstd gzip
+    # Avoid writing OAuth codes or tokenized Push paths to access logs.
+    log_skip /api/garmin/*
+    # The app applies its own tighter per-route limits (photos up to 10 MiB).
     request_body {
-        max_size 1MB
+        max_size 11MiB
     }
     header {
         X-Content-Type-Options nosniff
@@ -23,4 +26,9 @@ priprava.zimnykurz.sk {
         header_up -Oai-Authenticated-User-Email
         header_up -Oai-Authenticated-User-Full-Name
     }
+}
+
+# One origin for credentials, PWA, invitations and Garmin OAuth.
+app.zimnykurz.sk, cesta.zimnykurz.sk {
+    redir https://priprava.zimnykurz.sk{uri} 308
 }

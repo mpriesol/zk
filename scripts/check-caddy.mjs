@@ -78,6 +78,12 @@ for (const canonical of [
       `http://priprava.zimnykurz.sk:${gatewayPort} {\n bind 127.0.0.1`,
     );
   }
+  if (separateSite) {
+    snippet = snippet.replace(
+      "app.zimnykurz.sk, cesta.zimnykurz.sk {",
+      `http://app.zimnykurz.sk:${gatewayPort}, http://cesta.zimnykurz.sk:${gatewayPort} {\n bind 127.0.0.1`,
+    );
+  }
   const hubSnippet = separateSite
     ? readFileSync(
         new URL("../deploy/Caddyfile.zk.redirect", import.meta.url),
@@ -225,6 +231,17 @@ for (const canonical of [
       pass(`existing Hub route preserved: ${path}`);
     }
     if (separateSite) {
+      for (const alias of ["app.zimnykurz.sk", "cesta.zimnykurz.sk"]) {
+        for (const path of ["/", "/?view=ja", "/api/auth-options?x=1&y=2"]) {
+          const before = upstreamRequests;
+          const response = await request(path, {}, alias);
+          assert.equal(response.status, 308);
+          assert.equal(response.headers.get("location"), canonical + path);
+          await response.text();
+          assert.equal(upstreamRequests, before);
+          pass(`${alias}${path} redirects to canonical subdomain`);
+        }
+      }
       for (const [path, destination] of [
         ["/zk", canonical + "/"],
         ["/zk/foo?x=1", canonical + "/foo?x=1"],

@@ -20,7 +20,7 @@ import {
   Snowflake,
   Archive,
 } from "lucide-react";
-import type { Activity, AppState, Message } from "../lib/types";
+import type { Activity, AppState, GarminDraft, Message } from "../lib/types";
 import { Avatar, Empty, Modal, fmt } from "../components/ui";
 import ActivityForm from "../components/ActivityForm";
 import Feed from "../components/Feed";
@@ -85,7 +85,7 @@ export default function Page() {
     [authLinkVersion, setAuthLinkVersion] = useState(0),
     [view, setView] = useState("spolu"),
     [lastMain, setLastMain] = useState("spolu"),
-    [form, setForm] = useState<Activity | "new" | null>(null),
+    [form, setForm] = useState<Activity | GarminDraft | "new" | null>(null),
     [participantView, setParticipantView] = useState(false),
     [notice, setNotice] = useState(""),
     [selectedDay, setSelectedDay] = useState<string | null>(null),
@@ -621,6 +621,8 @@ export default function Page() {
           {activeView === "ja" && (
             <MeView
               state={state}
+              onImport={setForm}
+              onRefresh={refresh}
               onAction={action}
               onEdit={setForm}
               onDay={setSelectedDay}
@@ -663,6 +665,17 @@ export default function Page() {
               onMembershipChanged={refresh}
             />
           )}
+          {["spolu", "prehlad", "vyzvy", "ja"].includes(activeView) &&
+            state.activities.some(
+              (a) =>
+                a.fromGarmin &&
+                (["spolu", "prehlad"].includes(activeView) ||
+                  a.memberId === state.me.id),
+            ) && (
+              <footer className="cz-muted cz-pad">
+                <small>Súhrny zahŕňajú aj údaje zo zariadení Garmin.</small>
+              </footer>
+            )}
         </main>
       </div>
       <nav
@@ -723,14 +736,20 @@ export default function Page() {
         onOpen={() => navigate("vyzvy")}
       />
       <Squirrel
+        key={`${state.me.id}-${state.course.preparationStartedAt || state.course.startDate}`}
         state={state}
-        blocked={!!form || !!selectedDay || activeView !== "vyzvy"}
+        blocked={
+          !!form ||
+          !!selectedDay ||
+          (activeView !== "vyzvy" && activeView !== "spolu")
+        }
         onNavigate={navigate}
       />
       {form && (
         <ActivityForm
           state={state}
-          activity={form === "new" ? undefined : form}
+          activity={form !== "new" && "id" in form ? form : undefined}
+          prefill={form !== "new" && "garminDraftId" in form ? form : undefined}
           onAction={action}
           onClose={() => setForm(null)}
         />
@@ -776,6 +795,7 @@ function Profile({
   onRefresh: () => Promise<void>;
 }) {
   const [name, setName] = useState(state.me.nickname),
+    [animations, setAnimations] = useState(state.me.animations),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   return (
@@ -801,7 +821,7 @@ function Profile({
             e.preventDefault();
             setBusy(true);
             try {
-              await action("saveProfile", { nickname: name, animations: true });
+              await action("saveProfile", { nickname: name, animations });
               setMessage("Nastavenia sú uložené.");
             } catch (e) {
               setMessage(
@@ -822,9 +842,17 @@ function Profile({
               required
             />
           </label>
+          <label className="check-field">
+            <input
+              type="checkbox"
+              checked={animations}
+              onChange={(e) => setAnimations(e.target.checked)}
+            />
+            Občas zobraziť lesného sprievodcu
+          </label>
           <div className="button-row">
             <button className="button primary" disabled={busy}>
-              {busy ? "Ukladám…" : "Uložiť prezývku"}
+              {busy ? "Ukladám…" : "Uložiť nastavenia"}
             </button>
             <button className="text-button" type="button" onClick={onLogout}>
               Odhlásiť sa

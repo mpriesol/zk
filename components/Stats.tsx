@@ -104,7 +104,7 @@ export default function Stats({
           <span>{group ? "pohybových dní členov" : "pohybových dní"}</span>
         </div>
         <div>
-          <strong>{s.minutes === null ? "—" : s.minutes}</strong>
+          <strong>{s.minutes === null ? "—" : Math.round(s.minutes)}</strong>
           <span>zapísaných minút</span>
         </div>
         {group && (
@@ -157,7 +157,7 @@ export default function Stats({
                   aria-label={weeks
                     .map(
                       (w) =>
-                        `${fmt(w.week)}: ${kind === "days" ? w.movementDays + " dní" : w.minutes === null ? "čas neuvedený" : w.minutes + " minút"}`,
+                        `${fmt(w.week)}: ${kind === "days" ? w.movementDays + " dní" : w.minutes === null ? "čas neuvedený" : Math.round(w.minutes) + " minút"}`,
                     )
                     .join("; ")}
                 >
@@ -165,7 +165,7 @@ export default function Stats({
                     const value = kind === "days" ? w.movementDays : w.minutes;
                     return (
                       <div className="bar-col" key={w.week}>
-                        <span>{value ?? "—"}</span>
+                        <span>{value == null ? "—" : Math.round(value)}</span>
                         <div className="bar-track">
                           <div
                             className={`bar-fill ${kind === "minutes" ? "light" : ""} ${value === null ? "unknown" : ""}`}

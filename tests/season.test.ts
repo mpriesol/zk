@@ -541,6 +541,167 @@ test("explicit preparation clears course history, preserves templates and organi
   );
 });
 
+test("the default season protects all active organizers and custom definitions while clearing everyone's history", async (t) => {
+  const f = await fixture(t);
+  const extra = await f.call(admin, "inviteMember", {
+    email: "other-admin@example.test",
+    nickname: "Inštruktor",
+    role: "admin",
+  });
+  const former = await f.call(admin, "inviteMember", {
+    email: "former@example.test",
+    nickname: "Dočasný",
+    role: "admin",
+  });
+  await f.call(admin, "updateMember", { id: former.id, active: false });
+  await f.activity(admin);
+  await f.activity(alice);
+  for (const id of [f.adminId, extra.id, f.aliceId]) {
+    f.db.native
+      .prepare(
+        "INSERT INTO media VALUES(?, 'season-test', ?, 'avatar', ?, ?, 'image/webp', 1, 1, 1, '2026-11-20')",
+      )
+      .run(id, id, id, id + ".webp");
+    f.db.native
+      .prepare(
+        "INSERT INTO subscriptions VALUES(?, 'season-test', ?, ?, '{}', '2026-11-20')",
+      )
+      .run(id, id, "https://push.example.test/" + id);
+  }
+  await f.call(admin, "saveType", {
+    name: "Skialp",
+    group: "foot",
+    active: true,
+  });
+  await f.call(admin, "saveMotto", {
+    text: "Zimný kurz",
+    author: "Organizátori",
+    sourceUrl: "https://example.test",
+    active: true,
+    order: 45,
+  });
+  const challenge = await f.call(admin, "saveChallenge", {
+    name: "Zimná túra",
+    startDate: "2026-11-20",
+    endDate: "2027-01-15",
+    condition: { kind: "manual", count: 1 },
+    reward: "Kryštál",
+  });
+  await f.call(admin, "publishChallenge", { id: challenge.id });
+  const before = await f.ok(admin, "/api/admin");
+  const preview = await f.preview();
+  assert.deepEqual(preview.retained, {
+    organizers: ["Inštruktor", "Organizátor"],
+    mottos: before.mottos.length,
+    activityTypes: f.count("activity_types"),
+    challenges: f.count("challenges"),
+  });
+  assert.equal(preview.counts.removedMemberships, 2);
+  assert.equal(preview.counts.retainedAvatars, 2);
+  assert.equal(preview.counts.media, 1);
+  assert.equal(preview.counts.subscriptions, 1);
+  f.cfg.beforePreparationStart = async () => ({
+    backupId: "verified-test-snapshot",
+  });
+  await f.call(admin, "applyPreparation", {
+    previewId: preview.previewId,
+    confirmation: preview.confirmation,
+  });
+  assert.equal(f.count("activities"), 0);
+  assert.equal(f.count("members"), 2);
+  for (const id of [f.adminId, extra.id]) {
+    assert.equal(
+      f.count("members", "id=? AND role='admin' AND active=1", id),
+      1,
+    );
+    assert.equal(f.count("media", "member_id=?", id), 1);
+    assert.equal(f.count("subscriptions", "member_id=?", id), 1);
+  }
+  assert.equal(f.count("media", "member_id=?", f.aliceId), 0);
+  assert.equal(f.count("subscriptions", "member_id=?", f.aliceId), 0);
+  assert.equal(f.count("activity_types", "name='Skialp'"), 1);
+  const after = await f.ok(admin, "/api/admin");
+  assert.deepEqual(after.mottos, before.mottos);
+  const draft = after.challenges.find((ch: any) => ch.id === challenge.id);
+  assert.equal(draft.name, "Zimná túra");
+  assert.equal(draft.status, "draft");
+  assert.equal(draft.publishedAt, null);
+  assert.equal(draft.startDate, preview.proposedCourse.startDate);
+  assert.equal(draft.endDate, preview.proposedCourse.endDate);
+});
+
+test("season preview counts only pending Garmin activities and guards new deliveries", async (t) => {
+  const f = await fixture(t);
+  f.db.native
+    .prepare(
+      "INSERT INTO garmin_connections(member_id,course_id,user_hash,credentials,linked_at) VALUES(?,'season-test','hash','private-credentials',1)",
+    )
+    .run(f.adminId);
+  const draft = f.db.native.prepare(
+    "INSERT INTO garmin_drafts(id,member_id,source_hash,started,summary) VALUES(?,?,?,1,?)",
+  );
+  draft.run("discarded", f.adminId, "1", null);
+  draft.run("pending", f.adminId, "2", '{"private":"draft-content"}');
+  const preview = await f.preview();
+  assert.equal(preview.counts.garmin_connections, 1);
+  assert.equal(preview.counts.garmin_drafts, 1);
+  assert.doesNotMatch(
+    JSON.stringify(preview),
+    /private-credentials|draft-content/,
+  );
+  assert.equal(
+    f.count(
+      "preparation_previews",
+      "data LIKE '%private-credentials%' OR data LIKE '%draft-content%'",
+    ),
+    0,
+  );
+  f.cfg.beforePreparationStart = async () => {
+    draft.run("arrival", f.adminId, "3", "{}");
+    return { backupId: "test-snapshot" };
+  };
+  const result = await f.req(admin, "/api/action", {
+    action: "applyPreparation",
+    previewId: preview.previewId,
+    confirmation: preview.confirmation,
+  });
+  assert.equal(result.status, 409);
+  assert.equal(f.count("garmin_drafts"), 3);
+  const updated = await f.preview();
+  assert.equal(updated.counts.garmin_drafts, 2);
+  f.cfg.beforePreparationStart = async () => ({ backupId: "test-snapshot" });
+  await f.call(admin, "applyPreparation", {
+    previewId: updated.previewId,
+    confirmation: updated.confirmation,
+  });
+  assert.equal(f.count("garmin_connections"), 0);
+  assert.equal(f.count("garmin_drafts"), 0);
+  assert.equal(f.count("members", "id=?", f.adminId), 1);
+});
+
+test("a promotion during backup invalidates the deletion plan", async (t) => {
+  const f = await fixture(t);
+  await f.activity();
+  const preview = await f.preview();
+  f.cfg.beforePreparationStart = async () => {
+    f.db.native
+      .prepare("UPDATE members SET role='admin' WHERE id=?")
+      .run(f.aliceId);
+    return { backupId: "verified-test-snapshot" };
+  };
+  const result = await f.req(admin, "/api/action", {
+    action: "applyPreparation",
+    previewId: preview.previewId,
+    confirmation: preview.confirmation,
+  });
+  assert.equal(result.status, 409);
+  assert.equal(f.count("activities"), 1);
+  assert.equal(f.count("members"), 2);
+  const updated = await f.preview();
+  assert.deepEqual(updated.retained.organizers, ["Alica", "Organizátor"]);
+  assert.equal(updated.counts.removedMemberships, 0);
+});
+
 test("preserve-participants option keeps memberships and avatars but clears their training", async (t) => {
   const f = await fixture(t);
   await f.activity();
@@ -644,7 +805,7 @@ test("metadata migration preserves prep dates, accounts and legacy cold history"
   );
 });
 
-test("real Better Auth preserves organizer and linked or email-invited identities while removing exclusive accounts", async (t) => {
+test("real Better Auth preserves organizers and linked or email-invited identities while removing exclusive accounts", async (t) => {
   const db = new SQLiteDatabase();
   migrateApp(db);
   t.after(() => db.close());
@@ -741,7 +902,19 @@ test("real Better Auth preserves organizer and linked or email-invited identitie
   }
   const exclusive = await participant("exclusive_user"),
     shared = await participant("shared_user"),
-    invited = await participant("invited_user");
+    invited = await participant("invited_user"),
+    otherAdmin = await participant("second_organizer");
+  await data(
+    await request(
+      "/api/action",
+      {
+        action: "updateMember",
+        id: otherAdmin.memberId,
+        role: "admin",
+      },
+      adminCookie,
+    ),
+  );
   db.native
     .prepare("INSERT INTO courses(id,data) VALUES('other-course',?)")
     .run(JSON.stringify({ ...adminState.course, id: "other-course" }));
@@ -782,6 +955,8 @@ test("real Better Auth preserves organizer and linked or email-invited identitie
   );
   assert.equal(preview.counts.removedAccounts, 1);
   assert.equal(preview.counts.preservedSharedAccounts, 2);
+  assert.equal(preview.counts.removedMemberships, 3);
+  assert.ok(preview.retained.organizers.includes("second_organizer"));
   await data(
     await request(
       "/api/action",
@@ -796,6 +971,34 @@ test("real Better Auth preserves organizer and linked or email-invited identitie
   assert.equal(
     (await request("/api/state", undefined, adminCookie)).status,
     200,
+  );
+  assert.equal(
+    (await request("/api/admin", undefined, otherAdmin.cookie)).status,
+    200,
+  );
+  assert.equal(
+    (
+      await request("/api/auth/sign-in/username", {
+        username: "second_organizer",
+        password,
+      })
+    ).status,
+    200,
+  );
+  assert.ok(
+    db.native
+      .prepare(
+        "SELECT id FROM membership_requests WHERE course_id=? AND user_id=?",
+      )
+      .get("auth-season", otherAdmin.userId),
+  );
+  assert.equal(
+    db.native
+      .prepare(
+        "SELECT id FROM membership_requests WHERE course_id=? AND user_id=?",
+      )
+      .get("auth-season", exclusive.userId),
+    undefined,
   );
   assert.equal(
     (await request("/api/account", undefined, exclusive.cookie)).status,

@@ -7,6 +7,12 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep, dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { SQLiteDatabase, migrateApp } from "./sqlite.ts";
+import {
+  garminEndpoint,
+  garminSettings,
+  type GarminOptions,
+} from "./garmin.ts";
+import { receiveGarmin, reply } from "./garmin-data.ts";
 import { databaseOperation, queuedDatabase } from "./database-queue.ts";
 import {
   createAuth,
@@ -23,7 +29,7 @@ import {
   credentialUser,
   type AccountSession,
 } from "./accounts.ts";
-import { handleRequest, type ServerConfig } from "../lib/server.ts";
+import { handleRequest, recalculate, type ServerConfig } from "../lib/server.ts";
 import { drainOutbox, type OutboxConfig } from "../lib/outbox.ts";
 import {
   mediaEndpoint,
@@ -55,7 +61,7 @@ const AUTH_ROUTES = new Map([
 export function createApiHandler(
   db: SQLiteDatabase,
   auth: ReturnType<typeof createAuth>,
-  config: ServerConfig & MediaConfig,
+  config: ServerConfig & MediaConfig & { garmin?: GarminOptions },
 ) {
   if (!config.siteUrl)
     throw new Error("API konfigurácia vyžaduje úplnú siteUrl z APP_URL.");
@@ -63,7 +69,10 @@ export function createApiHandler(
   const settings = getAuthSettings(auth);
   if (auth.options.basePath !== appPath("/api/auth", basePath))
     throw new Error("Prihlasovanie a API používajú rozdielnu cestu aplikácie.");
-  const handle = async (request: Request): Promise<Response> => {
+  const garmin = config.garmin;
+  const handle = async (
+    request: Request,
+  ): Promise<Response | (() => Promise<Response>)> => {
     const url = new URL(request.url),
       fullPath = url.pathname;
     if (fullPath === "/healthz") {
@@ -79,6 +88,19 @@ export function createApiHandler(
         { error: "Stránka sa nenašla." },
         { status: 404, headers: { "Cache-Control": "no-store" } },
       );
+    if (path.startsWith("/api/garmin/")) {
+      if (!garmin) return reply({}, 404);
+      if (path.startsWith("/api/garmin/push/"))
+        return receiveGarmin(
+          request,
+          path,
+          db,
+          settings.courseId,
+          garmin,
+          config.now?.() ?? new Date(),
+          recalculate,
+        );
+    }
     if (path.startsWith("/api/auth/")) {
       if (AUTH_ROUTES.get(path) !== request.method)
         return Response.json(
@@ -144,6 +166,25 @@ export function createApiHandler(
             : session.user.name,
         }
       : null;
+    if (garmin && path.startsWith("/api/garmin/")) {
+      const result = await garminEndpoint(
+        request,
+        path,
+        identity?.userId ?? null,
+        db,
+        settings,
+        garmin,
+        config.now?.() ?? new Date(),
+      );
+      const attach = (response: Response) => {
+        for (const cookie of sessionResponse.headers.getSetCookie())
+          response.headers.append("Set-Cookie", cookie);
+        return response;
+      };
+      return typeof result === "function"
+        ? async () => attach(await result())
+        : attach(result);
+    }
     url.pathname = path;
     const action =
       path === "/api/action" && request.method === "POST"
@@ -159,7 +200,10 @@ export function createApiHandler(
         ...config,
         trustedOrigins: settings.production ? [] : settings.trustedOrigins,
       })) ||
-      (await handleRequest(new Request(url, request), identity, db, config));
+      (await handleRequest(new Request(url, request), identity, db, {
+        ...config,
+        garminEnabled: !!garmin,
+      }));
     if (response.ok && ["saveActivity", "deleteActivity"].includes(action)) {
       await cleanupUnreferencedMedia(
         db,
@@ -176,8 +220,10 @@ export function createApiHandler(
         response.headers.append("Set-Cookie", cookie);
     return response;
   };
-  return (request: Request): Promise<Response> =>
-    databaseOperation(db, () => handle(request));
+  return async (request: Request): Promise<Response> => {
+    const result = await databaseOperation(db, () => handle(request));
+    return typeof result === "function" ? result() : result;
+  };
 }
 export async function bodyOf(
   request: IncomingMessage,
@@ -348,7 +394,11 @@ export async function startServer() {
       }
     },
   };
-  const api = createApiHandler(db, auth, { ...config, mediaDirectory });
+  const api = createApiHandler(db, auth, {
+    ...config,
+    mediaDirectory,
+    garmin: garminSettings(),
+  });
   let vite:
     | Awaited<ReturnType<(typeof import("vite"))["createServer"]>>
     | undefined;
@@ -411,7 +461,9 @@ export async function startServer() {
           req,
           applicationPath === "/api/media" && req.method === "POST"
             ? MEDIA_BODY_LIMIT
-            : 65536,
+            : applicationPath.startsWith("/api/garmin/push/")
+              ? 1024 * 1024
+              : 65536,
         );
         const request = new Request(new URL(req.url || "/", origin), {
           method: req.method,

@@ -8,6 +8,7 @@ Hlavná navigácia (od 22. 11. 2026) má päť stále viditeľných položiek: *
 
 - **Spolu:** pruh dôležitej správy, karta Dnes v skupine (účastníci, aktivity podľa typu, kto zapísal, otužovanie zvlášť, zapojenie v týždni), denné motto a chronologický feed po dňoch s podporou, komentármi a filtrom.
 - **Prehľad:** týždeň (vodorovne posúvateľný cez celú prípravu, predvolený) alebo mesiac po účastníkoch, abecedne; detail dňa/účastníka s fotkou na zväčšenie, zimná krajina otužovania a spoločné štatistiky. Voľby sa pamätajú pre aktuálneho člena.
+- Pri mene autora aktivity a pod menom v týždennom aj mesačnom prehľade je malý diamant s počtom získaných základných drahokamov za celú prípravu. Zobrazuje aj nulu; výber obdobia ani filter aktivít tento súčet nemení. Počet vychádza zo serverových odmien, bez bonusových výziev, osobných ocenení a vločiek. Detail účastníka ukazuje rovnaký počet aj jednotlivé odmeny.
 - **+ / Nový zápis:** spodný panel s mriežkou typov, Dnes/Včera/Iný deň, trvanie min/hod (nový zápis 30 min, prepnutie jednotky ponechá číslo), fotografie a samostatný riadok pre vločku.
 - **Výzvy:** drahokamy týždňa a prípravy s detailom pravidiel, osobné ocenenia, výzvy organizátorov a zbierka.
 - **Ja:** vlastný týždeň/mesiac, kalendár, štatistiky, vlastné zápisy, profil, upozornenia, heslo, návod, administrácia a odhlásenie.
@@ -19,6 +20,8 @@ Hlavná navigácia (od 22. 11. 2026) má päť stále viditeľných položiek: *
 ## Dáta a súkromie
 
 Povinné sú typ a deň aktivity. Trvanie, kilometre a poznámka sú voliteľné. Dátum aktivity je miestny kalendárny deň kurzu; createdAt/updatedAt sú oddelené UTC časy. Týždeň je pondelok–nedeľa. Dve aktivity v jednom dni sú dva zápisy, ale jeden pohybový deň. Neznáme trvanie ostáva null a nesplní časový limit. Server nepovolí budúce dokončené aktivity ani dátumy mimo prípravy. Idempotency key chráni nový zápis pred opakovaným requestom.
+
+Pri ručnom zápise môže byť trvanie aj vo formáte min:sek alebo hod:min:sek. Tempo a priemerná rýchlosť sa odvodia z času a vzdialenosti. Ak používateľ zmení tempo alebo rýchlosť pri zadanej vzdialenosti, formulár prepočíta trvanie. Samostatne sa tempo alebo rýchlosť ukladá iba pri chýbajúcom základe na výpočet. Na karte sú najviac tri hodnoty. Beh zobrazuje čas, kilometre a tempo, bicykel čas, kilometre a rýchlosť, turistika čas, kilometre a nastúpané metre. Priemerný tep dostane cez API iba autor a uvidí ho v detaile. Do rebríčkov, odmien, administrátorských prehľadov ani CSV nevstupuje.
 
 Texty sa zobrazujú ako React text, nikdy HTML. Používateľ môže meniť svoje komentáre a aktivity; organizátor môže odstrániť nevhodný obsah s auditom. Žiadne odmeny za lajky alebo komentáre.
 
@@ -38,7 +41,7 @@ Odmena môže byť drahokam, symbol s farbou alebo autorizovaný vlastný obráz
 
 Osem východiskových mott má doloženého autora/dielo, zdroj a označený slovenský preklad; v appke sa zobrazuje iba text a autor. Denný výber sa riadi časovým pásmom kurzu, poradie a interval upraví admin. Už zobrazený citát je pre celý miestny deň stabilný.
 
-Ročník, príprava a hlavná udalosť majú samostatné dátumy. Existujúca príprava sa aktualizáciou nemaže. Nový štart má presný desaťminútový náhľad, explicitné potvrdenie a povinnú úplnú zálohu. Zachová prihlásenie konajúceho organizátora, účty iných kurzov a konfiguráciu; voliteľne členov rovnakej skupiny. Výmaz dát a zmena obdobia sú jedna transakcia. Pozri ADMINISTRATOR.md.
+Ročník, príprava a hlavná udalosť majú samostatné dátumy. Existujúca príprava sa aktualizáciou nemaže. Nový štart má presný desaťminútový náhľad, explicitné potvrdenie a povinnú úplnú zálohu. Zachová všetkých aktívnych organizátorov, účty iných kurzov, knižnicu citátov a definície aktivít aj výziev. Zachovanie ostatných členstiev je voliteľné. Výmaz dát a zmena obdobia sú jedna transakcia. Pozri ADMINISTRATOR.md.
 
 ## PWA, výpadky a medvedík
 

@@ -632,6 +632,48 @@ body:has(.cz-shell) {
   color: var(--cz-muted);
   font-size: 13px;
 }
+.cz-person-title,
+.cz-member-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.cz-person-title > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cz-member-name {
+  flex-wrap: wrap;
+}
+.cz-diamond-count {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 3px;
+  color: #397e91;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.cz-diamond-count.is-empty {
+  color: var(--cz-muted);
+}
+.cz-diamond-count .gem {
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  background: none;
+  filter: none;
+}
+.cz-diamond-count .gem-check {
+  display: none;
+}
 .cz-person > span > small {
   font-size: 13px;
   color: var(--cz-muted);
@@ -949,6 +991,20 @@ body:has(.cz-shell) {
   color: var(--cz-ink);
 }
 .cz-person-name > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cz-person-name > .cz-person-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+.cz-person-nickname {
+  display: block;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1952,6 +2008,35 @@ body:has(.cz-shell) {
 }
 .cz-swipe-hint {
   flex-basis: 100%;
+}
+
+/* Keep the short greeting readable above the feed. */
+.squirrel.is-peeking {
+  opacity: 1;
+}
+.squirrel-bubble {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--cz-text-teal);
+  overflow-wrap: anywhere;
+}
+.squirrel-bubble > span {
+  font-size: 11px;
+  margin-top: 4px;
+}
+.squirrel-bubble[role="status"],
+.cz-squirrel-cameo {
+  pointer-events: none;
+}
+.cz-celebration ~ .squirrel {
+  visibility: hidden;
+}
+.cz-squirrel-cameo {
+  position: absolute;
+  left: 7%;
+  top: 48px;
+  max-width: 18%;
+  height: auto;
 }
 
 /* full-screen celebration */

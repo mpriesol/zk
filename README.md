@@ -2,6 +2,12 @@
 
 Webová aplikácia pre PC aj mobil na dobrovoľnú prípravu účastníkov zimného kurzu. React + TypeScript, Node 24, SQLite a Better Auth. Predvolené prihlásenie používa používateľské meno a heslo; e-mailový kód je voliteľný. Server kontroluje členstvo a oprávnenia pri každej požiadavke. Dáta sú v trvalej databáze, nie v localStorage.
 
+## Ročník 2027
+
+- [Presun z Hubu na tri názvy](docs/DEPLOYMENT.md#presun-z-hubu-na-tri-názvy-vo-websupporte) obsahuje bezpečný náhľad, zálohu a návrat na pôvodnú adresu.
+- [Garmin Connect](docs/GARMIN.md) môže nové aktivity zdieľať so skupinou automaticky alebo ich nechať na ručné schválenie. Voľbu zmeníš v **Ja → Garmin Connect**.
+- Nový ročník zachová aktívnych organizátorov, citáty aj definície aktivít a výziev.
+
 ## Spustenie
 
 Vyžaduje Node **24.15+** a pnpm **11.25.0**. `corepack enable` zapne pnpm podľa package.json.
@@ -50,7 +56,7 @@ pnpm build
 
 Prvé nasadenie a testovanie je určené pre **https://hub.biketrek.sk/zk** a potrebuje iba existujúci Hub Caddy. Blok vygeneruj podľa postupu v dokumentácii cez Docker (alebo lokálne s Node 24: `node --env-file=zk.env scripts/render-caddy.mjs`) a pridaj do existujúceho bloku `hub.biketrek.sk` pred jeho všeobecnú SPA routu. Nesmie nahradiť celý Caddyfile ani odstrániť Hub/SPS routy.
 
-Preferovaná budúca adresa je **https://priprava.zimnykurz.sk**. Nastaví sa DNS iba tejto subdomény na Hub server, `APP_URL` na novú adresu bez prefixu, urobí sa rebuild a do Caddy pribudne samostatný site z `deploy/Caddyfile.zk.subdomain`. Starý `/zk` blok sa nahradí fragmentom `deploy/Caddyfile.zk.redirect`; účastníci potom používajú iba novú adresu. Pôvodný web `zimnykurz.sk` aj jeho menu zostávajú bez zmeny a PR do `jurajk/zkweb` nie je potrebný.
+Preferovaná budúca adresa je **https://priprava.zimnykurz.sk**. Nastaví sa DNS pre túto subdoménu aj aliasy app a cesta na Hub server, `APP_URL` na novú adresu bez prefixu, urobí sa rebuild a do Caddy pribudne samostatný site z `deploy/Caddyfile.zk.subdomain`. Starý `/zk` blok sa nahradí fragmentom `deploy/Caddyfile.zk.redirect`; účastníci potom používajú iba novú adresu. Pôvodný web `zimnykurz.sk` aj jeho menu zostávajú bez zmeny a PR do `jurajk/zkweb` nie je potrebný.
 
 Databázový volume, účty a heslá zostanú; používatelia sa na novej doméne znovu prihlásia a zapnú push. Alternatíva **https://zimnykurz.sk/priprava** je naďalej pripravená, ale potrebuje verejnú serverovú reverse proxy. GitHub Pages z pôvodného webového repozitára ju neposkytne samotnou zmenou statických súborov. Podrobný postup pre obe možnosti je v dokumentácii; žiadne DNS ani existujúca produkcia sa automaticky nemenia.
 

@@ -36,7 +36,7 @@ Spätná zmena pravidla je samostatná administrátorská operácia s náhľadom
 
 ## Bonusové výzvy a ukončenie
 
-Bonusová odmena je odvodená z aktuálneho splnenia podmienok zverejnenej výzvy a zobrazuje sa pri tejto výzve. Podmienky publikovanej výzvy sa nemenia; po oprave alebo vymazaní podkladového zápisu sa bonusový stav prepočíta. Bonusy nevstupujú do základnej zbierky ani jej počítadla `awards` a samostatne nespúšťajú oslavu veveričky. Manuálne potvrdenia a ich poznámky sú trvalo uložené; automatické podmienky sa vypočítajú z trvalých aktivít.
+Bonusová odmena je odvodená z aktuálneho splnenia podmienok zverejnenej výzvy a zobrazuje sa pri tejto výzve. Podmienky publikovanej výzvy sa nemenia; po oprave alebo vymazaní podkladového zápisu sa bonusový stav prepočíta. Bonusy nevstupujú do základnej zbierky ani jej počítadla `awards`. Na spoločnej karte nových odmien môže pri splnení výzvy alebo získaní Pravidelnosti krátko vykuknúť veverička. Manuálne potvrdenia a ich poznámky sú trvalo uložené; automatické podmienky sa vypočítajú z trvalých aktivít.
 
 Manuálne ukončenie skracuje obdobie na aktuálny deň v časovej zóne kurzu **vrátane**. Spätný zápis v tomto uzavretom období ostáva povolený a chybné vlastné potvrdenie možno odstrániť aj neskôr. Pri zrušení pred plánovaným začiatkom je obdobie prázdne a nevznikne progres ani odmena. Ukončenú výzvu nemožno znovu otvoriť; organizátor vytvorí novú výzvu. Ukončenie je výslovná auditovaná administrátorská zmena, nie tichá úprava pravidla.
 

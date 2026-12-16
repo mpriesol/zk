@@ -35,7 +35,28 @@ export interface ActivityType {
   active: boolean;
   challengeId?: string | null;
 }
+export interface ActivityPrefill {
+  garminSource?: string;
+  typeId?: string;
+  date?: string;
+  minutes?: number | null;
+  distance?: number | null;
+  elevationGain?: number | null;
+  averageHeartRate?: number | null;
+  garminDraftId?: string;
+}
+export interface GarminDraft extends ActivityPrefill {
+  garminDraftId: string;
+  date: string;
+}
+export interface GarminStatus {
+  connected: boolean;
+  autoPublish: boolean;
+  drafts: GarminDraft[];
+}
 export interface Activity {
+  fromGarmin?: boolean;
+  garminSource?: string;
   id: string;
   courseId: string;
   memberId: string;
@@ -43,6 +64,12 @@ export interface Activity {
   date: string;
   minutes: number | null;
   distance: number | null;
+  elevationGain?: number | null;
+  /** Returned only to the author of this activity. */
+  averageHeartRate?: number | null;
+  /** Manual values only, if elapsed time or distance is unknown. */
+  paceSeconds?: number | null;
+  speedKmh?: number | null;
   note: string;
   createdAt: string;
   updatedAt: string;
@@ -177,6 +204,8 @@ export interface Summary {
   weeks: WeekStat[];
 }
 export interface AppState {
+  /** Private to this member. Omitted when Garmin Connect is disabled. */
+  garmin?: GarminStatus;
   course: Course;
   me: Member;
   members: Member[];
@@ -194,6 +223,7 @@ export interface AppState {
   personalAwardDefinitions?: PersonalAwardDefinition[];
   personalAwards?: PersonalAwardGrant[];
   motto?: Motto | null;
+  squirrelMotto?: Pick<Motto, "id" | "text" | "author"> | null;
   pendingAccounts?: number;
   /** Support and comments others gave to my activities, newest first. */
   notifications?: SocialNotification[];

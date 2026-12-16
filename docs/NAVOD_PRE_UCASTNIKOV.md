@@ -26,6 +26,8 @@ Pod aktivitou stlač **Podporiť** alebo **Komentovať**. Vidíš, kto už podpo
 
 Vyber typ, deň (**Dnes**, **Včera** alebo **Iný deň**) a trvanie: nový zápis má predvolených **30 min**, zmeň ho podľa skutočnosti, napríklad **90 min** alebo **1,5 hod**. Prepínač **min / hod** mení len jednotku, napísané číslo ostane. Pridať môžeš vzdialenosť, poznámku a najviac päť fotografií (JPEG, PNG, WebP do 10 MB). Stlač **Uložiť**. Svoj zápis upravíš alebo zmažeš cez tri bodky na jeho karte.
 
+Čas môžeš zadať aj s presnosťou na sekundy, napríklad **44:30** alebo **1:15:30**. Pri behu na 8 km za 44 minút uvidíš tempo **5:30 min/km**. V časti **Ďalšie údaje** môžeš tempo alebo rýchlosť zmeniť. Ak sú zadané kilometre, appka dopočíta trvanie. Pri turistike sem môžeš doplniť aj nastúpané metre. Priemerný tep uvidíš iba ty. Klepnutím na šípku pri údajoch na karte rozbalíš podrobnosti.
+
 ## 4. Prehľad skupiny
 
 ![Prehľad](../public/navod/4-prehlad.webp)
@@ -59,3 +61,12 @@ Zvonček hore otvorí správy organizátorov; dôležitá správa je aj ako pruh
 ---
 
 **Keď sa niečo nepodarí:** prečítaj hlášku pri formulári; pri neúspešnej fotografii môžeš nahratie zopakovať alebo zvoliť **Uložiť bez neúspešných fotografií**. Ak zabudneš heslo, ozvi sa organizátorovi. Svoje heslo mu neposielaj.
+
+## Záznamy z hodiniek
+
+V **Ja → Garmin Connect** si vyber, či chceš nové aktivity automaticky zdieľať so skupinou. Pri novom prepojení je políčko zaškrtnuté. Nastavenie môžeš kedykoľvek zmeniť bez odpojenia hodiniek. Zmena platí len pre nové importy.
+
+- **Zapnuté** — po synchronizácii uvidí skupina tvoju aktivitu v časti **Spolu**. Ak appka nevie určiť šport alebo nájde podobný ručný zápis, nechá ti návrh na kontrolu.
+- **Vypnuté** — každý tréning vidíš najprv iba ty. Vyber **Skontrolovať**, uprav údaje a potvrď cez **Uložiť**. Duplicitný návrh môžeš **Vynechať**.
+
+Pri zdieľaní skupina uvidí aj zdroj a prípadný model zariadenia. Priemerný tep vidíš iba ty. Trasu neukladáme. Odpojením vymažeš čakajúce návrhy. Zverejnené aktivity môžeš odstrániť zo svojho denníka.

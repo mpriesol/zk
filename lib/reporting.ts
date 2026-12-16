@@ -82,6 +82,7 @@ export interface MemberReport {
   byMonth: Record<string, { days: number; weeks: number; activities: number }>;
 }
 export interface AdminStatisticsReport {
+  includesGarmin?: boolean;
   range: ReportRange;
   people: MemberReport[];
   leaders: ReportCategory[];
@@ -590,6 +591,7 @@ export function buildAdminStatistics(
       );
   }
   return {
+    ...(activities.some((a) => a.fromGarmin) ? { includesGarmin: true } : {}),
     range,
     people,
     leaders,
@@ -711,5 +713,7 @@ export function statisticsCsv(
         report.range.endDate || "",
       ]);
   }
+  if (report.includesGarmin)
+    rows.forEach((row, i) => row.push(i ? "Garmin" : "Medzi zdrojmi prehľadu"));
   return "\uFEFF" + rows.map((row) => row.map(csvCell).join(";")).join("\r\n");
 }

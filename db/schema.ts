@@ -48,12 +48,19 @@ export const activities = sqliteTable(
     date: text("date").notNull(),
     minutes: real("minutes"),
     distance: real("distance"),
+    elevationGain: real("elevation_gain"),
+    averageHeartRate: integer("average_heart_rate"),
+    paceSeconds: integer("pace_seconds"),
+    speedKmh: real("speed_kmh"),
+    garminSource: text("garmin_source"),
+    garminHash: text("garmin_hash"),
     note: text("note").notNull(),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
     idempotencyKey: text("idempotency_key").notNull(),
   },
   (t) => [
+    uniqueIndex("activity_garmin_source").on(t.memberId, t.garminHash),
     uniqueIndex("activity_idempotency").on(
       t.courseId,
       t.memberId,
@@ -328,3 +335,4 @@ export const preparationGuards = sqliteTable("preparation_guards", {
   id: text("id").primaryKey(),
   valid: integer("valid").notNull(),
 });
+export * from "./garmin-schema.ts";

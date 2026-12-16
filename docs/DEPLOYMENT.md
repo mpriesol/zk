@@ -18,7 +18,7 @@ Výstupom poskytnutým prevádzkovateľom boli potvrdené Docker Compose **5.0.2
 
 **Prvé nasadenie je určené pre https://hub.biketrek.sk/zk.** Potrebuje iba existujúci Hub server, nový samostatný kontajner a doplnenie jeho Caddy. Prístup k hostingu zimnykurz.sk toto prvé spustenie neblokuje. Tento dokument sám osebe nepotvrdzuje vykonané nasadenie.
 
-**Preferovaná budúca adresa je https://priprava.zimnykurz.sk.** Potrebuje DNS záznam iba pre túto subdoménu a samostatný site v existujúcom Hub Caddy. Pôvodný web `zimnykurz.sk` a jeho menu zostanú bez zmien. Aplikácia fyzicky ostane na tom istom serveri aj v tom istom databázovom volume.
+**Preferovaná budúca adresa je https://priprava.zimnykurz.sk.** Šablóna s aliasmi potrebuje tri DNS záznamy a samostatný site v existujúcom Hub Caddy. Pôvodný web `zimnykurz.sk` a jeho menu zostanú bez zmien. Aplikácia fyzicky ostane na tom istom serveri aj v tom istom databázovom volume.
 
 Read-only kontrola repozitára [`jurajk/zkweb`](https://github.com/jurajk/zkweb) potvrdila statický build Gulp/Twig a [workflow](https://github.com/jurajk/zkweb/blob/master/.github/workflows/deploy.yml), ktorý publikuje `dist` na vetvu `gh-pages`; [CNAME](https://github.com/jurajk/zkweb/blob/master/CNAME) obsahuje `zimnykurz.sk`. Samotný PR v tomto repozitári nemôže pridať serverovú proxy pre aplikačné API. Subdoména tento problém rieši bez PR či zásahu do pôvodného webu. Audit repozitára sám osebe nepotvrdzuje aktuálne živé DNS. Alternatíva `https://zimnykurz.sk/priprava` zostáva pripravená pre prípad neskoršieho prístupu k skutočnej reverznej proxy.
 
@@ -195,11 +195,70 @@ Toto je krok autorizovaného prvého nasadenia na Hub do existujúcej produkčne
 
 Nespúšťaj `docker compose down` v adresári Hubu ani reštart všetkých kontajnerov. Vygenerovaná konfigurácia nastaví upstream `Host` a `X-Forwarded-Host` podľa vybraného `APP_URL`, protokol na HTTPS a ponechá pôvodný browser `Origin`. Auth nesmie dôverovať podvrhnutej identite v hlavičkách.
 
-## Preferovaný presun: priprava.zimnykurz.sk
+## Presun z Hubu na tri názvy vo Websupporte
 
-Tento presun sa vykoná až s prístupom k DNS a autorizáciou zmeny. Nevyžaduje zmenu pôvodného webu, jeho menu, repozitára `jurajk/zkweb` ani apex DNS záznamov `zimnykurz.sk`/`www`. Aktuálne sa pripravuje iba kód a postup, DNS ani živý Caddy sa automaticky nemenia.
+Hlavná adresa je `https://priprava.zimnykurz.sk`. Obe adresy `app.zimnykurz.sk` a `cesta.zimnykurz.sk` smerujú cez HTTPS s kódom 308 na hlavnú adresu a zachovajú cestu aj parametre. Z pôvodného `hub.biketrek.sk/zk` sa pri presmerovaní odstráni prefix `/zk`. Samotný web zimnykurz.sk, Hub, SPS a databázový volume zostávajú na mieste. Nasadenie nespúšťa nový ročník.
 
-1. V DNS zóne `zimnykurz.sk` vytvor **iba nový názov `priprava`**: záznam A na skutočnú verejnú IPv4 Hub servera, prípadne aj AAAA iba ak Hub na danej IPv6 naozaj prijíma 80/443. Alternatívou je CNAME `priprava` → `hub.biketrek.sk`, ak tento názov smeruje priamo na zamýšľaný Caddy. Na rovnakom názve nekombinuj CNAME a A/AAAA. Pri DNS poskytovateľovi s proxy použi pre prvé overenie režim iba DNS. Konkrétna IP sa preberá zo skutočného servera/DNS, nevymýšľa sa. Over verejné rozlíšenie a dostupnosť 80/443; existujúci Caddy následne vybaví certifikát pre nový názov.
+### Jednorazový postup so skriptom
+
+Použi existujúci server, v ktorom je aktuálny stack ZK, Docker Compose, Python 3 a oprávnenie upraviť existujúci súbor Caddy aj vytvoriť zálohu v nadradenom adresári. Predpokladom sú tri funkčné DNS záznamy na rovnaký Hub, dostupné porty 80 a 443 a pôvodné APP_URL na /zk. Server musí mať túto verziu repozitára. Zmeny v pracovnom adresári pred prepnutím vetvy skontroluj a zachovaj.
+
+```sh
+cd /opt/cestou-zimy
+git status --short
+git fetch origin feature/zk-2027-garmin
+git switch --detach FETCH_HEAD
+python3 scripts/switch-domain.py
+```
+
+Bez parametrov skript nič neprepne. Zistí pripojený súbor pomocou Docker inspect, skontroluje tri DNS mená a zobrazí presný rozdiel. Validáciu vykoná v bežiacom Caddy cez štandardný vstup. Predvolený názov kontajnera je inventory-hub-caddy-1. Iný názov nastav cez premennú ZK_CADDY_CONTAINER. Pri inom pôvodnom bloku skript skončí. Vtedy postupuj ručne podľa ďalšej sekcie a zachovaj vlastné lokálne pravidlá.
+
+Po kontrole rozdielu spusti počas krátkeho servisného okna nasledujúci príkaz. Počas prepínania neupravuj konfiguráciu súbežne.
+
+```sh
+python3 scripts/switch-domain.py --apply
+```
+
+Skript uloží pôvodný Caddyfile, zk.env a názov záložného obrazu do chráneného adresára vedľa repozitára. Zálohu DB a médií vytvorí pôvodný kontajner cez scripts/backup.mjs. Zmení sa iba APP_URL, zostaví nový obraz a spustí iba zk-app. Caddy sa znova načíta po úspešnej kontrole zdravia kontajnera. Pri chybe zostavenia, štartu alebo načítania konfigurácie sa skript pokúsi vrátiť pôvodnú verziu. Databázu zo zálohy automaticky neobnovuje. Migrácie sú aditívne.
+
+### Kontrola po prepnutí
+
+Počkaj na vydanie certifikátov. Otestuj priamo platné HTTPS a cieľ bez vypínania kontroly certifikátov.
+
+```sh
+curl -fsS https://priprava.zimnykurz.sk/api/health
+curl -sSI 'https://app.zimnykurz.sk/?view=ja'
+curl -sSI 'https://cesta.zimnykurz.sk/?view=ja'
+curl -sSI 'https://hub.biketrek.sk/zk/?view=ja'
+```
+
+Prvá odpoveď obsahuje `{"ok":true}`. Ďalšie tri vrátia HTTP 308 a Location `https://priprava.zimnykurz.sk/?view=ja`. V prehliadači otestuj prihlásenie, pozvánku na novom názve, pôvodné údaje, Hub a SPS. Po zmene domény sa každý znova prihlási. Nainštalovanú PWA treba pridať z novej adresy a znovu povoliť upozornenia. Trvalé presmerovania si môžu prehliadače zapamätať. Po prepnutí už nepoužívaj možnosť presmerovania z Websupportu späť na Hub.
+
+### Ručný návrat po úspešnom prepnutí
+
+Ak zlyhá verejné TLS alebo iná kontrola po prepnutí, nastav ZK_BACKUP na adresár vypísaný skriptom. Over, že od prepnutia nikto neupravil konfiguráciu a že beží rovnaký Caddy. Nemeň databázu.
+
+```sh
+cd /opt/cestou-zimy
+set -eu
+unset APP_URL
+: "${ZK_BACKUP:?Nastav adresár zálohy vypísaný skriptom}"
+CADDY="${ZK_CADDY_CONTAINER:-inventory-hub-caddy-1}"
+LIVE="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/etc/caddy/Caddyfile"}}{{.Source}}{{end}}{{end}}' "$CADDY")"
+test -f "$LIVE"
+docker exec -i "$CADDY" caddy validate --config - --adapter caddyfile < "$ZK_BACKUP/Caddyfile"
+docker image tag "$(cat "$ZK_BACKUP/image")" cestou-zimy:local
+cat "$ZK_BACKUP/zk.env" > zk.env
+docker compose --env-file zk.env -p cestou-zimy up -d --no-deps --no-build --wait zk-app
+cat "$ZK_BACKUP/Caddyfile" > "$LIVE"
+docker exec "$CADDY" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+```
+
+## Ručný presun na priprava.zimnykurz.sk
+
+Ak sú tri názvy už nastavené, stačí overiť ich cieľ. Nevyžaduje zmenu pôvodného webu, jeho menu, repozitára `jurajk/zkweb` ani apex DNS záznamov `zimnykurz.sk`/`www`. Aktuálne sa pripravuje iba kód a postup, DNS ani živý Caddy sa automaticky nemenia.
+
+1. V DNS zóne `zimnykurz.sk` over **tri názvy `priprava`, `app` a `cesta`**: záznam A na skutočnú verejnú IPv4 Hub servera, prípadne aj AAAA iba ak Hub na danej IPv6 naozaj prijíma 80/443. Alternatívou je CNAME `priprava` → `hub.biketrek.sk`, ak tento názov smeruje priamo na zamýšľaný Caddy. Na rovnakom názve nekombinuj CNAME a A/AAAA. Pri DNS poskytovateľovi s proxy použi pre prvé overenie režim iba DNS. Konkrétna IP sa preberá zo skutočného servera/DNS, nevymýšľa sa. Over verejné rozlíšenie a dostupnosť 80/443; existujúci Caddy následne vybaví certifikát pre nový názov.
 2. Dohodni krátke okno na prepnutie, zálohuj databázu a aktuálny Caddyfile. Zachovaj súčasný commit a ZK blok pre návrat:
 
    ```sh
