@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { Activity, AppState, Comment } from "../lib/types";
 import { Avatar, SportIcon, fmt, add, Empty, Modal, type Action } from "./ui";
+import DiamondCount, { useDiamondCounts } from "./DiamondCount";
 import "./media.css";
 import "./activity-metrics.css";
 import { activityMetrics, type Metric } from "../lib/activity-metrics";
@@ -95,6 +96,7 @@ function supportText(ids: string[], state: AppState) {
 export function FeedCard({
   activity: a,
   state,
+  diamondCount,
   onEdit,
   onAction,
   allowModeration,
@@ -105,6 +107,7 @@ export function FeedCard({
 }: {
   activity: Activity;
   state: AppState;
+  diamondCount: number;
   onEdit: (a: Activity) => void;
   onAction: Action;
   allowModeration: boolean;
@@ -191,14 +194,21 @@ export function FeedCard({
           className="cz-person"
           onClick={() => onPerson?.(a.memberId)}
           disabled={!onPerson}
-          aria-label={onPerson ? `Príprava: ${name}` : undefined}
+          aria-label={
+            onPerson
+              ? `Príprava: ${name}, získané diamanty za celú prípravu: ${diamondCount}`
+              : undefined
+          }
         >
           <Avatar name={name} imageUrl={avatarFor(a.memberId)} />
           <span>
-            <strong>
-              {name}
-              {own && <small> · ty</small>}
-            </strong>
+            <span className="cz-person-title">
+              <strong title={name}>
+                {name}
+                {own && <small> · ty</small>}
+              </strong>
+              <DiamondCount count={diamondCount} />
+            </span>
             <small>
               {a.typeName} · {shortDay(a.date, state.today)}
             </small>
@@ -523,6 +533,7 @@ export default function Feed({
     [to, setTo] = useState(""),
     [filtersOpen, setFiltersOpen] = useState(false),
     [limit, setLimit] = useState(PAGE);
+  const diamondCounts = useDiamondCounts(state.awards);
   const visible = useMemo(
     () =>
       activities
@@ -556,6 +567,7 @@ export default function Feed({
       key={a.id}
       activity={a}
       state={state}
+      diamondCount={diamondCounts.get(a.memberId) || 0}
       onEdit={onEdit}
       onAction={onAction}
       allowModeration={allowModeration}

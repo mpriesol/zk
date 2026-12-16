@@ -8,6 +8,7 @@ Hlavná navigácia (od 22. 11. 2026) má päť stále viditeľných položiek: *
 
 - **Spolu:** pruh dôležitej správy, karta Dnes v skupine (účastníci, aktivity podľa typu, kto zapísal, otužovanie zvlášť, zapojenie v týždni), denné motto a chronologický feed po dňoch s podporou, komentármi a filtrom.
 - **Prehľad:** týždeň (vodorovne posúvateľný cez celú prípravu, predvolený) alebo mesiac po účastníkoch, abecedne; detail dňa/účastníka s fotkou na zväčšenie, zimná krajina otužovania a spoločné štatistiky. Voľby sa pamätajú pre aktuálneho člena.
+- Pri mene autora aktivity a pod menom v týždennom aj mesačnom prehľade je malý diamant s počtom získaných základných drahokamov za celú prípravu. Zobrazuje aj nulu; výber obdobia ani filter aktivít tento súčet nemení. Počet vychádza zo serverových odmien, bez bonusových výziev, osobných ocenení a vločiek. Detail účastníka ukazuje rovnaký počet aj jednotlivé odmeny.
 - **+ / Nový zápis:** spodný panel s mriežkou typov, Dnes/Včera/Iný deň, trvanie min/hod (nový zápis 30 min, prepnutie jednotky ponechá číslo), fotografie a samostatný riadok pre vločku.
 - **Výzvy:** drahokamy týždňa a prípravy s detailom pravidiel, osobné ocenenia, výzvy organizátorov a zbierka.
 - **Ja:** vlastný týždeň/mesiac, kalendár, štatistiky, vlastné zápisy, profil, upozornenia, heslo, návod, administrácia a odhlásenie.
